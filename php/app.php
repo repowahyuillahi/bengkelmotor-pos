@@ -195,6 +195,12 @@ function db_migrations(PDO $pdo): void
 
 // Catat aksi sensitif ke audit_log; kegagalan mencatat tidak boleh
 // menggagalkan aksi utamanya.
+// Potong string aman walau ekstensi mbstring tidak terpasang.
+function clamp_chars(string $s, int $n): string
+{
+    return function_exists('mb_substr') ? mb_substr($s, 0, $n) : substr($s, 0, $n);
+}
+
 function log_audit(string $action, string $detail = ''): void
 {
     try {
@@ -249,6 +255,14 @@ function db_create_tables_sqlite(PDO $pdo): void
         at TEXT NOT NULL,
         action TEXT NOT NULL,
         detail TEXT DEFAULT ''
+    )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS expenses (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        date TEXT NOT NULL,
+        category TEXT NOT NULL,
+        description TEXT DEFAULT '',
+        amount INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
     )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -320,6 +334,14 @@ function db_create_tables_mysql(PDO $pdo): void
             at VARCHAR(40) NOT NULL,
             action VARCHAR(60) NOT NULL,
             detail VARCHAR(500) DEFAULT ''
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS expenses (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            date VARCHAR(10) NOT NULL,
+            category VARCHAR(60) NOT NULL,
+            description VARCHAR(255) DEFAULT '',
+            amount INT NOT NULL DEFAULT 0,
+            created_at VARCHAR(40) NOT NULL
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS settings (
             `key` VARCHAR(191) PRIMARY KEY,
@@ -1012,15 +1034,92 @@ function report(array $query): void
     $revenue = (int) $totals['revenue'];
     $count = (int) $totals['count'];
     $discount = (int) $totals['discount'];
+    $st = $pdo->prepare("SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE date BETWEEN ? AND ?");
+    $st->execute([$from, $to]);
+    $expensesTotal = (int) $st->fetch()['total'];
+    $grossProfit = (int) $profitRow['profit'] - $discount;
     json_out([
         'success' => true, 'from' => $from, 'to' => $to,
         'revenue' => $revenue, 'count' => $count, 'discount' => $discount,
         'avg' => $count ? (int) round($revenue / $count) : 0,
-        'profit' => (int) $profitRow['profit'] - $discount, 'cancelled' => (int) $batal['count'],
+        'profit' => $grossProfit, 'expenses' => $expensesTotal,
+        'net_profit' => $grossProfit - $expensesTotal,
+        'cancelled' => (int) $batal['count'],
         'by_method' => $byMethod, 'by_day' => $byDay, 'top_items' => $topItems,
         'by_type' => $byType, 'top_barang' => $topBarang, 'top_jasa' => $topJasa,
         'transactions' => $transactions,
     ]);
+}
+
+// ---------------------------------------------------------------------
+// Pengeluaran operasional
+// ---------------------------------------------------------------------
+const EXPENSE_CATEGORIES = ['Listrik & Air', 'Gaji', 'Sewa', 'Transport & Bensin', 'Konsumsi', 'ATK & Perlengkapan', 'Peralatan', 'Lainnya'];
+
+function cast_expense(array $r): array
+{
+    return cast_ints($r, ['id', 'amount']);
+}
+
+function valid_expense(?array $b): void
+{
+    if (!$b || !preg_match('/^\d{4}-\d{2}-\d{2}$/', jstr($b['date'] ?? ''))) fail_out('Tanggal tidak valid');
+    if (!in_array(jstr($b['category'] ?? ''), EXPENSE_CATEGORIES, true)) fail_out('Kategori tidak dikenal');
+    if (jint($b['amount'] ?? null) <= 0) fail_out('Jumlah harus lebih dari 0');
+}
+
+function list_expenses(array $query): void
+{
+    $today = wib_today();
+    $from = jstr($query['from'] ?? '');
+    $to = jstr($query['to'] ?? '');
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $from)) $from = substr($today, 0, 8) . '01';
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $to)) $to = $today;
+    if ($from > $to) { $t = $from; $from = $to; $to = $t; }
+    $st = db()->prepare("SELECT * FROM expenses WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC LIMIT 500");
+    $st->execute([$from, $to]);
+    $rows = array_map('cast_expense', $st->fetchAll());
+    $total = 0;
+    foreach ($rows as $r) $total += $r['amount'];
+    json_out(['success' => true, 'from' => $from, 'to' => $to, 'expenses' => $rows, 'total' => $total]);
+}
+
+function create_expense(): void
+{
+    $b = req_json();
+    valid_expense($b);
+    $st = db()->prepare("INSERT INTO expenses (date, category, description, amount, created_at) VALUES (?, ?, ?, ?, ?)");
+    $st->execute([jstr($b['date']), jstr($b['category']), clamp_chars(trim(jstr($b['description'] ?? '')), 255), jint($b['amount']), now_iso()]);
+    $id = (int) db()->lastInsertId();
+    $st2 = db()->prepare("SELECT * FROM expenses WHERE id = ?");
+    $st2->execute([$id]);
+    $e = cast_expense($st2->fetch());
+    log_audit('pengeluaran_catat', $e['category'] . ' Rp' . $e['amount'] . ' (' . $e['date'] . ')');
+    json_out(['success' => true, 'expense' => $e], 201);
+}
+
+function update_expense(int $id): void
+{
+    $b = req_json();
+    valid_expense($b);
+    $st0 = db()->prepare("SELECT id FROM expenses WHERE id = ?");
+    $st0->execute([$id]);
+    if (!$st0->fetch()) fail_out('Pengeluaran tidak ditemukan', 404);
+    $st = db()->prepare("UPDATE expenses SET date = ?, category = ?, description = ?, amount = ? WHERE id = ?");
+    $st->execute([jstr($b['date']), jstr($b['category']), clamp_chars(trim(jstr($b['description'] ?? '')), 255), jint($b['amount']), $id]);
+    json_out(['success' => true]);
+}
+
+function delete_expense(int $id): void
+{
+    $st = db()->prepare("SELECT * FROM expenses WHERE id = ?");
+    $st->execute([$id]);
+    $e = $st->fetch();
+    if (!$e) fail_out('Pengeluaran tidak ditemukan', 404);
+    $del = db()->prepare("DELETE FROM expenses WHERE id = ?");
+    $del->execute([$id]);
+    log_audit('pengeluaran_hapus', (string) $e['category'] . ' Rp' . (int) $e['amount'] . ' (' . $e['date'] . ')');
+    json_out(['success' => true]);
 }
 
 // ---------------------------------------------------------------------
@@ -1374,6 +1473,10 @@ function handle_api(string $path, string $method, array $query): void
         if (preg_match('#^/api/transactions/(\d+)/cancel$#', $path, $mm) && $method === 'POST') cancel_transaction((int) $mm[1]);
         if ($path === '/api/summary' && $method === 'GET') summary();
         if ($path === '/api/report' && $method === 'GET') report($query);
+        if ($path === '/api/expenses' && $method === 'GET') list_expenses($query);
+        if ($path === '/api/expenses' && $method === 'POST') create_expense();
+        if (preg_match('#^/api/expenses/(\d+)$#', $path, $mm) && $method === 'PUT') update_expense((int) $mm[1]);
+        if (preg_match('#^/api/expenses/(\d+)$#', $path, $mm) && $method === 'DELETE') delete_expense((int) $mm[1]);
         if ($path === '/api/shift' && $method === 'GET') current_shift();
         if ($path === '/api/shift/open' && $method === 'POST') open_shift();
         if ($path === '/api/shift/close' && $method === 'POST') close_shift();
