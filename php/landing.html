@@ -27,7 +27,7 @@
   :focus-visible{outline:3px solid var(--accent); outline-offset:2px; border-radius:6px}
   .wrap{max-width:1120px; margin:0 auto; padding:0 20px}
   /* Promo strip */
-  .strip{background:linear-gradient(105deg, #FFC53D, var(--amber)); color:#231a02; font-weight:700; font-size:14.5px; text-align:center; padding:8px 16px}
+  .strip{background:var(--amber); color:#231a02; font-weight:700; font-size:14.5px; text-align:center; padding:8px 16px}
   .strip a{color:#231a02; text-decoration:underline}
   /* Topbar */
   .topbar{position:sticky; top:0; z-index:60; background:linear-gradient(180deg, var(--navy2), var(--navy)); color:#fff; box-shadow:0 4px 20px rgba(2,8,23,.28); border-bottom:1px solid rgba(79,178,255,.22)}
@@ -40,8 +40,6 @@
   .topnav a.nl{color:#DCE9FB; text-decoration:none; font-weight:600; font-size:15px; cursor:pointer; transition:color .2s}
   .topnav a.nl:hover{color:#fff}
   .btn{display:inline-flex; align-items:center; gap:9px; border:none; cursor:pointer; text-decoration:none; font-family:inherit; font-weight:700; font-size:16px; letter-spacing:.01em; padding:13px 26px; border-radius:999px; transition:all .3s var(--ease); min-height:48px; position:relative; overflow:hidden}
-  .btn-wa::after,.btn-blue::after{content:""; position:absolute; top:0; bottom:0; width:45%; left:-60%; background:linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent); transform:skewX(-18deg); transition:left .65s var(--ease); pointer-events:none}
-  .btn-wa:hover::after,.btn-blue:hover::after{left:115%}
   .btn:active{transform:translateY(1px) scale(.98)}
   .btn-wa{background:linear-gradient(105deg, #127A3E, #0F7A38 55%, #0A5A2A); color:#fff; box-shadow:0 10px 24px rgba(15,122,56,.32), inset 0 1px 0 rgba(255,255,255,.25)}
   .btn-wa:hover{transform:translateY(-2px); box-shadow:0 14px 30px rgba(31,168,85,.42), inset 0 1px 0 rgba(255,255,255,.25)}
@@ -52,7 +50,8 @@
   .btn-sm{padding:10px 18px; font-size:15px; min-height:44px}
   /* Hero */
   .hero{position:relative; color:#fff; overflow:hidden; background:var(--navy)}
-  .hero-media{position:absolute; inset:0; background:url("/hero.jpg") center 38%/cover no-repeat}
+  .hero-media{position:absolute; inset:0}
+  .hero-media img{width:100%; height:100%; object-fit:cover; object-position:center 38%; display:block}
   .hero-media::after{content:""; position:absolute; inset:0; background:linear-gradient(92deg, rgba(10,18,36,.93) 30%, rgba(10,18,36,.62) 62%, rgba(10,18,36,.28))}
   .hero-in{position:relative; z-index:1; padding:64px 0 0}
   .hero-main{max-width:640px; padding-bottom:34px}
@@ -61,7 +60,7 @@
   .dot.on{background:#4ADE80; animation:dotPulse 1.6s ease-in-out infinite alternate}
   @keyframes dotPulse{from{box-shadow:0 0 0 2px rgba(74,222,128,.18)} to{box-shadow:0 0 0 6px rgba(74,222,128,.05)}}
   .hero h1{font-size:clamp(2.05rem, 6vw, 3.4rem); margin-bottom:14px; text-shadow:0 2px 16px rgba(0,0,0,.35)}
-  .hero h1 .hl{background:linear-gradient(92deg, #8FCDFF, var(--accent) 55%, #2E9BF0); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .hero h1 .hl{color:#8FCDFF}
   .hero p.lead{font-size:clamp(1.02rem, 2.4vw, 1.19rem); color:#E3EEFC; max-width:32em; margin-bottom:26px}
   .hero-cta{display:flex; gap:12px; flex-wrap:wrap}
   .trust-row{position:relative; z-index:1; display:flex; gap:10px; flex-wrap:wrap; padding:16px 0 26px}
@@ -86,23 +85,23 @@
   section.navy{background:linear-gradient(135deg, var(--navy) 55%, var(--navy2)); color:#fff}
   .sec-head{max-width:680px; margin-bottom:36px}
   .sec-head .kick{color:#1668B0; font-weight:700; letter-spacing:.14em; text-transform:uppercase; font-size:13px; margin-bottom:10px; display:flex; align-items:center; gap:9px}
-  .sec-head .kick::before{content:""; width:26px; height:3px; border-radius:99px; background:linear-gradient(90deg, var(--accent), var(--accent-strong)); flex:none}
+  .sec-head .kick::before{content:""; width:26px; height:3px; border-radius:99px; background:var(--accent); flex:none}
   section.navy .sec-head .kick{color:var(--accent)}
   .sec-head h2{font-size:clamp(1.55rem, 3.6vw, 2.1rem); margin-bottom:10px}
   .sec-head p{color:var(--muted); font-size:17px}
   section.navy .sec-head p{color:#C3D6F2}
   /* Gejala */
   .sym-grid{display:grid; grid-template-columns:repeat(4,1fr); gap:14px}
-  .sym{display:block; background:linear-gradient(165deg, #FFFFFF, #F7FAFF); border:1px solid var(--line); border-radius:18px; padding:18px; text-decoration:none; color:var(--ink); cursor:pointer; box-shadow:0 6px 18px rgba(15,35,75,.05); transition:transform .45s var(--ease), box-shadow .45s var(--ease), border-color .3s var(--ease)}
+  .sym{display:block; background:#FFFFFF; border:1px solid var(--line); border-radius:18px; padding:18px; text-decoration:none; color:var(--ink); cursor:pointer; box-shadow:0 6px 18px rgba(15,35,75,.05); transition:transform .45s var(--ease), box-shadow .45s var(--ease), border-color .3s var(--ease)}
   .sym:hover{transform:translateY(-4px); box-shadow:0 16px 32px rgba(15,35,75,.12); border-color:var(--accent)}
-  .sym .ic{width:46px; height:46px; border-radius:14px; background:linear-gradient(150deg, #EAF4FF, #CFE7FF); color:var(--accent-strong); display:flex; align-items:center; justify-content:center; margin-bottom:11px; box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
+  .sym .ic{width:46px; height:46px; border-radius:14px; background:#EAF4FF; color:var(--accent-strong); display:flex; align-items:center; justify-content:center; margin-bottom:11px; box-shadow:inset 0 1px 0 rgba(255,255,255,.8)}
   .sym h3{font-size:16.5px; font-weight:700; line-height:1.35; margin-bottom:4px}
   .sym p{font-size:13.5px; color:var(--muted)}
   .sym .go{margin-top:9px; font-size:13.5px; font-weight:700; color:var(--wa)}
   /* Layanan */
   .svc-grid{display:grid; grid-template-columns:repeat(3,1fr); gap:16px}
-  .svc{background:linear-gradient(170deg, #FFFFFF, #FAFCFF); border:1px solid var(--line); border-radius:18px; padding:22px 20px 20px; display:flex; flex-direction:column; position:relative; overflow:hidden; box-shadow:0 6px 18px rgba(15,35,75,.05); transition:transform .45s var(--ease), box-shadow .45s var(--ease)}
-  .svc::before{content:""; position:absolute; top:0; left:0; right:0; height:4px; background:linear-gradient(90deg, var(--accent), var(--accent-strong))}
+  .svc{background:#FFFFFF; border:1px solid var(--line); border-radius:18px; padding:22px 20px 20px; display:flex; flex-direction:column; position:relative; overflow:hidden; box-shadow:0 6px 18px rgba(15,35,75,.05); transition:transform .45s var(--ease), box-shadow .45s var(--ease)}
+  .svc::before{content:""; position:absolute; top:0; left:0; right:0; height:4px; background:var(--accent-strong)}
   .svc:hover{transform:translateY(-4px); box-shadow:0 16px 32px rgba(15,35,75,.12)}
   .svc .sn{font-weight:700; font-size:17px; display:flex; gap:10px; align-items:flex-start}
   .svc .sn .ic{color:var(--accent-strong); flex:none; margin-top:1px}
@@ -115,7 +114,7 @@
   /* Cara kerja */
   .steps{display:grid; grid-template-columns:repeat(4,1fr); gap:16px; margin-bottom:26px}
   .step{background:rgba(255,255,255,.06); border:1px solid rgba(255,255,255,.16); border-radius:16px; padding:22px}
-  .step .no{font-family:"Plus Jakarta Sans",sans-serif; font-weight:800; font-size:34px; line-height:1; background:linear-gradient(120deg, #8FCDFF, var(--accent)); -webkit-background-clip:text; background-clip:text; color:transparent}
+  .step .no{font-family:"Plus Jakarta Sans",sans-serif; font-weight:800; font-size:34px; line-height:1; color:var(--accent-strong)}
   .step h3{font-size:17.5px; margin:10px 0 6px; color:#fff}
   .step p{font-size:14.5px; color:#C3D6F2}
   .photo-duo{display:grid; grid-template-columns:1fr 1fr; gap:16px}
@@ -134,8 +133,7 @@
   .check-list h3{font-size:17px; margin-bottom:2px}
   .check-list p{color:var(--muted); font-size:15px}
   /* Ulasan */
-  .review-card{background:linear-gradient(160deg, #FFFFFF, #F4F9FF); border:1px solid var(--line); border-radius:20px; padding:28px; display:flex; gap:22px; align-items:center; flex-wrap:wrap; box-shadow:0 10px 26px rgba(15,35,75,.07)}
-  .stars{color:var(--amber); display:flex; gap:2px}
+  .review-card{background:#FFFFFF; border:1px solid var(--line); border-radius:20px; padding:28px; display:flex; gap:22px; align-items:center; flex-wrap:wrap; box-shadow:0 10px 26px rgba(15,35,75,.07)}
   .review-card h2{font-size:24px; margin-bottom:6px}
   .review-card p{color:var(--muted); max-width:44em}
   .review-card .btn{margin-left:auto}
@@ -167,7 +165,7 @@
   footer a{color:#DCE9FB}
   /* Sticky bar (mobile) */
   .sticky-bar{display:none}
-  .reveal{opacity:0; transform:translateY(28px); filter:blur(3px); transition:opacity .8s var(--ease), transform .8s var(--ease), filter .8s var(--ease)}
+  .reveal{opacity:0; transform:translateY(16px); transition:opacity .55s var(--ease), transform .55s var(--ease)}
   .reveal.on{opacity:1; transform:none; filter:none}
   .sym-grid .reveal:nth-child(2), .svc-grid .reveal:nth-child(2), .steps .reveal:nth-child(2), .check-list .reveal:nth-child(2){transition-delay:.07s}
   .sym-grid .reveal:nth-child(3), .svc-grid .reveal:nth-child(3), .steps .reveal:nth-child(3), .check-list .reveal:nth-child(3){transition-delay:.14s}
@@ -233,7 +231,7 @@
 </header>
 
 <div class="hero" id="atas">
-  <div class="hero-media" role="img" aria-label="Ilustrasi suasana bengkel motor"></div>
+  <div class="hero-media"><img src="/hero.jpg" alt="Ilustrasi suasana bengkel motor" fetchpriority="high"></div>
   <span class="illus-tag hero-tag">Ilustrasi</span>
   <div class="wrap hero-in">
     <div class="hero-main">
@@ -256,7 +254,7 @@
 
 <div class="stats" aria-label="Info singkat">
   <div class="wrap stats-in">
-    <div class="stat-b"><div class="n" id="stat-svc">8</div><div class="k">Layanan Servis</div></div>
+    <div class="stat-b"><div class="n" id="stat-svc">–</div><div class="k">Layanan Servis</div></div>
     <div class="stat-b"><div class="n">6 Hari</div><div class="k">Buka Setiap Minggu</div></div>
     <div class="stat-b"><div class="n">09–17</div><div class="k">Jam Layanan WIB</div></div>
     <div class="stat-b"><div class="n" id="stat-phone">0813-7466-3567</div><div class="k">Telepon / WhatsApp</div></div>
@@ -330,13 +328,6 @@
   <div class="wrap">
     <div class="review-card reveal">
       <div>
-        <div class="stars" aria-hidden="true">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.6.57-5 4.36 1.5 6.45L12 16.9 5.99 19.64 7.5 13.19l-5-4.36 6.6-.57L12 2z"/></svg>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.6.57-5 4.36 1.5 6.45L12 16.9 5.99 19.64 7.5 13.19l-5-4.36 6.6-.57L12 2z"/></svg>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.6.57-5 4.36 1.5 6.45L12 16.9 5.99 19.64 7.5 13.19l-5-4.36 6.6-.57L12 2z"/></svg>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.6.57-5 4.36 1.5 6.45L12 16.9 5.99 19.64 7.5 13.19l-5-4.36 6.6-.57L12 2z"/></svg>
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2l2.9 6.26 6.6.57-5 4.36 1.5 6.45L12 16.9 5.99 19.64 7.5 13.19l-5-4.36 6.6-.57L12 2z"/></svg>
-        </div>
         <h2 style="margin-top:8px">Lihat Ulasan Pelanggan Kami</h2>
         <p>Penilaian asli dari pelanggan tersedia di profil Google Maps kami. Sudah pernah servis di sini? Ulasanmu sangat membantu pengendara lain di Padang.</p>
       </div>
@@ -529,7 +520,7 @@
     fetch("/api/services").then(function (r) { return r.json(); }).then(function (d) {
       var grid = document.getElementById("svc-grid");
       var list = (d && d.services) || [];
-      document.getElementById("stat-svc").textContent = list.length || "8";
+      document.getElementById("stat-svc").textContent = list.length || "–";
       if (!list.length) {
         grid.innerHTML = '<p class="note">Daftar layanan sedang diperbarui. Silakan tanya langsung lewat WhatsApp untuk info layanan dan harga terbaru.</p>';
         return;

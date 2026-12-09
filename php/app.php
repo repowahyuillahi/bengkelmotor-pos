@@ -153,11 +153,54 @@ function db(): PDO
             PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
             PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
         ]);
+        // Tunggu kunci tulis sampai 5 detik (bukan langsung gagal) dan
+        // pakai WAL agar baca/tulis bersamaan lebih tahan banting.
+        $pdo->exec("PRAGMA busy_timeout = 5000");
+        try { $pdo->exec("PRAGMA journal_mode = WAL"); } catch (Throwable $e) { /* abaikan */ }
         // Aman dijalankan berulang: semua CREATE memakai IF NOT EXISTS.
         db_create_tables_sqlite($pdo);
         unset($isNew);
     }
+    db_migrations($pdo);
     return $pdo;
+}
+
+// Migrasi untuk database yang dibuat sebelum kolom cost ada, plus
+// semai penghitung invoice dari nomor lama. Semua langkah toleran
+// terhadap kegagalan "sudah ada".
+function db_migrations(PDO $pdo): void
+{
+    $isMysql = DB_DRIVER === 'mysql';
+    try {
+        $pdo->exec($isMysql
+            ? "ALTER TABLE transaction_items ADD COLUMN cost INT NULL"
+            : "ALTER TABLE transaction_items ADD COLUMN cost INTEGER");
+    } catch (Throwable $e) { /* kolom sudah ada */ }
+    try {
+        if ($isMysql) {
+            $pdo->exec("INSERT INTO settings (`key`, value)
+                SELECT CONCAT('inv_counter_', SUBSTR(invoice_no, 5, 8)),
+                       CAST(MAX(CAST(SUBSTR(invoice_no, 14) AS UNSIGNED)) AS CHAR)
+                FROM transactions GROUP BY SUBSTR(invoice_no, 5, 8)
+                ON DUPLICATE KEY UPDATE value = value");
+        } else {
+            $pdo->exec("INSERT INTO settings (key, value)
+                SELECT 'inv_counter_' || substr(invoice_no, 5, 8),
+                       CAST(MAX(CAST(substr(invoice_no, 14) AS INTEGER)) AS TEXT)
+                FROM transactions GROUP BY substr(invoice_no, 5, 8)
+                ON CONFLICT(key) DO NOTHING");
+        }
+    } catch (Throwable $e) { /* abaikan */ }
+}
+
+// Catat aksi sensitif ke audit_log; kegagalan mencatat tidak boleh
+// menggagalkan aksi utamanya.
+function log_audit(string $action, string $detail = ''): void
+{
+    try {
+        $st = db()->prepare("INSERT INTO audit_log (at, action, detail) VALUES (?, ?, ?)");
+        $st->execute([now_iso(), $action, $detail]);
+    } catch (Throwable $e) { /* abaikan */ }
 }
 
 function db_create_tables_sqlite(PDO $pdo): void
@@ -197,8 +240,15 @@ function db_create_tables_sqlite(PDO $pdo): void
         item_name TEXT NOT NULL,
         item_type TEXT NOT NULL DEFAULT 'barang',
         price INTEGER NOT NULL DEFAULT 0,
+        cost INTEGER,
         qty INTEGER NOT NULL DEFAULT 1,
         line_total INTEGER NOT NULL DEFAULT 0
+    )");
+    $pdo->exec("CREATE TABLE IF NOT EXISTS audit_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        at TEXT NOT NULL,
+        action TEXT NOT NULL,
+        detail TEXT DEFAULT ''
     )");
     $pdo->exec("CREATE TABLE IF NOT EXISTS settings (
         key TEXT PRIMARY KEY,
@@ -217,6 +267,7 @@ function db_create_tables_sqlite(PDO $pdo): void
     )");
     $pdo->exec("CREATE INDEX IF NOT EXISTS idx_tx_items_tx ON transaction_items (transaction_id)");
     $pdo->exec("CREATE INDEX IF NOT EXISTS idx_tx_created ON transactions (created_at)");
+    $pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_one_open ON shifts (status) WHERE status = 'buka'");
 }
 
 function db_create_tables_mysql(PDO $pdo): void
@@ -260,8 +311,15 @@ function db_create_tables_mysql(PDO $pdo): void
             item_name VARCHAR(255) NOT NULL,
             item_type VARCHAR(20) NOT NULL DEFAULT 'barang',
             price INT NOT NULL DEFAULT 0,
+            cost INT NULL,
             qty INT NOT NULL DEFAULT 1,
             line_total INT NOT NULL DEFAULT 0
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
+        "CREATE TABLE IF NOT EXISTS audit_log (
+            id INT AUTO_INCREMENT PRIMARY KEY,
+            at VARCHAR(40) NOT NULL,
+            action VARCHAR(60) NOT NULL,
+            detail VARCHAR(500) DEFAULT ''
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4",
         "CREATE TABLE IF NOT EXISTS settings (
             `key` VARCHAR(191) PRIMARY KEY,
@@ -321,7 +379,7 @@ function cast_tx(array $r): array
 
 function cast_tx_item(array $r): array
 {
-    return cast_ints($r, ['id', 'transaction_id', 'price', 'qty', 'line_total'], ['item_id']);
+    return cast_ints($r, ['id', 'transaction_id', 'price', 'qty', 'line_total'], ['item_id', 'cost']);
 }
 
 function cast_shift(array $r): array
@@ -394,6 +452,11 @@ function request_is_https(): bool
 {
     if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') return true;
     if (isset($_SERVER['SERVER_PORT']) && (string) $_SERVER['SERVER_PORT'] === '443') return true;
+    // Di balik reverse proxy (aaPanel/Nginx/Cloudflare), skema asli
+    // datang lewat X-Forwarded-Proto; tanpanya cookie kehilangan
+    // atribut Secure padahal situsnya HTTPS.
+    if (isset($_SERVER['HTTP_X_FORWARDED_PROTO'])
+        && strtolower(trim(explode(',', (string) $_SERVER['HTTP_X_FORWARDED_PROTO'])[0])) === 'https') return true;
     return false;
 }
 
@@ -585,13 +648,14 @@ function handle_auth(string $path, string $method): void
             $st = db()->prepare("UPDATE settings SET value = ? WHERE `key` = 'pin_hash'");
             $st->execute([hash_pin_v2($b['new_pin'])]);
             rotate_session_secret();
+            log_audit('pin_ganti', 'PIN kasir diganti');
             json_out(['success' => true], 200, ['Set-Cookie: ' . make_session_cookie()]);
         }
         fail_out('Endpoint tidak ditemukan', 404);
     } catch (A3HttpResponse $r) {
         throw $r;
     } catch (Throwable $e) {
-        fail_out('Server error: ' . $e->getMessage(), 500);
+        fail_out('Terjadi kesalahan di server. Coba lagi.', 500);
     }
 }
 
@@ -626,23 +690,41 @@ function update_item(int $id): void
 {
     $b = req_json();
     if (!$b || trim(jstr($b['name'] ?? '')) === '') fail_out('Nama wajib diisi');
+    $st0 = db()->prepare("SELECT * FROM items WHERE id = ?");
+    $st0->execute([$id]);
+    $existing = $st0->fetch();
+    if (!$existing) fail_out('Barang tidak ditemukan', 404);
     $type = ($b['type'] ?? null) === 'jasa' ? 'jasa' : 'barang';
     $unit = trim(jstr($b['unit'] ?? 'pcs'));
     if ($unit === '') $unit = 'pcs';
+    // Stok hanya diubah bila pengirim memang mengirim nilai stok; form
+    // edit tidak lagi mengirimnya agar stok lama tidak menimpa stok baru.
+    $hasStock = array_key_exists('stock', $b) && $b['stock'] !== null && $b['stock'] !== '';
     $st = db()->prepare("UPDATE items SET name = ?, type = ?, sku = ?, price = ?, cost = ?, unit = ?, stock = ?, updated_at = ? WHERE id = ?");
     $st->execute([
         trim(jstr($b['name'])), $type, trim(jstr($b['sku'] ?? '')),
         max(0, jint($b['price'] ?? null)), max(0, jint($b['cost'] ?? null)),
         $unit,
-        $type === 'jasa' ? 0 : max(0, jint($b['stock'] ?? null)), now_iso(), $id,
+        $type === 'jasa' ? 0 : ($hasStock ? max(0, jint($b['stock'])) : (int) $existing['stock']),
+        now_iso(), $id,
     ]);
     json_out(['success' => true]);
 }
 
 function delete_item(int $id): void
 {
+    $st = db()->prepare("SELECT COUNT(*) AS c FROM transaction_items WHERE item_id = ?");
+    $st->execute([$id]);
+    $used = $st->fetch();
+    if ($used && (int) $used['c'] > 0) {
+        fail_out('Item ini sudah pernah dipakai transaksi dan tidak bisa dihapus. Kosongkan stoknya saja agar tidak terjual lagi.');
+    }
+    $stn = db()->prepare("SELECT name FROM items WHERE id = ?");
+    $stn->execute([$id]);
+    $item = $stn->fetch();
     $st = db()->prepare("DELETE FROM items WHERE id = ?");
     $st->execute([$id]);
+    if ($item) log_audit('item_hapus', (string) $item['name']);
     json_out(['success' => true]);
 }
 
@@ -651,7 +733,7 @@ function adjust_stock(int $id): void
     $b = req_json();
     $qty = $b ? jint($b['qty'] ?? null) : 0;
     if (!$qty) fail_out('Jumlah stok tidak valid');
-    $st = db()->prepare("SELECT id, type, stock FROM items WHERE id = ?");
+    $st = db()->prepare("SELECT id, name, type, stock FROM items WHERE id = ?");
     $st->execute([$id]);
     $item = $st->fetch();
     if (!$item) fail_out('Barang tidak ditemukan', 404);
@@ -662,7 +744,9 @@ function adjust_stock(int $id): void
     $st2 = db()->prepare("SELECT stock FROM items WHERE id = ?");
     $st2->execute([$id]);
     $row = $st2->fetch();
-    json_out(['success' => true, 'stock' => (int) ($row['stock'] ?? 0)]);
+    $newStock = (int) ($row['stock'] ?? 0);
+    log_audit('stok_sesuai', (string) $item['name'] . ' ' . ($qty > 0 ? '+' : '') . $qty . ' menjadi ' . $newStock);
+    json_out(['success' => true, 'stock' => $newStock]);
 }
 
 // ---------------------------------------------------------------------
@@ -713,7 +797,7 @@ function checkout(): void
 
     $ids = array_values(array_unique(array_map(fn($l) => $l['item_id'], $lines)));
     $ph = implode(',', array_fill(0, count($ids), '?'));
-    $st = db()->prepare("SELECT id, name, type, price, stock FROM items WHERE id IN ($ph)");
+    $st = db()->prepare("SELECT id, name, type, price, cost, stock FROM items WHERE id IN ($ph)");
     $st->execute($ids);
     $byId = [];
     foreach ($st->fetchAll() as $r) $byId[(int) $r['id']] = cast_item($r);
@@ -744,15 +828,31 @@ function checkout(): void
 
     $today = wib_today();
     $ymd = str_replace('-', '', $today);
-    $cst = db()->prepare("SELECT COUNT(*) AS c FROM transactions WHERE invoice_no LIKE ?");
-    $cst->execute(['INV/' . $ymd . '/%']);
-    $countRow = $cst->fetch();
-    $invoiceNo = 'INV/' . $ymd . '/' . str_pad((string) (((int) ($countRow['c'] ?? 0)) + 1), 4, '0', STR_PAD_LEFT);
     $now = now_iso();
 
     $pdo = db();
     $pdo->beginTransaction();
     try {
+        // Nomor invoice dari penghitung atomik per hari di settings
+        // (bukan COUNT(*)+1): UPDATE di dalam transaksi mengunci baris
+        // penghitung, jadi checkout bersamaan antre nomor dan nomor
+        // tidak terpakai ulang. Checkout yang gagal ikut rollback,
+        // nomornya kembali bebas.
+        $counterKey = 'inv_counter_' . $ymd;
+        $upCounter = $pdo->prepare(DB_DRIVER === 'mysql'
+            ? "UPDATE settings SET value = value + 1 WHERE `key` = ?"
+            : "UPDATE settings SET value = CAST(value AS INTEGER) + 1 WHERE `key` = ?");
+        $upCounter->execute([$counterKey]);
+        if ($upCounter->rowCount() === 0) {
+            $insCounter = $pdo->prepare("INSERT INTO settings (`key`, value) VALUES (?, '1')");
+            $insCounter->execute([$counterKey]);
+            $seq = 1;
+        } else {
+            $selCounter = $pdo->prepare("SELECT value FROM settings WHERE `key` = ?");
+            $selCounter->execute([$counterKey]);
+            $seq = (int) $selCounter->fetch()['value'];
+        }
+        $invoiceNo = 'INV/' . $ymd . '/' . str_pad((string) $seq, 4, '0', STR_PAD_LEFT);
         $ins = $pdo->prepare("INSERT INTO transactions (invoice_no, customer_name, plate, customer_phone, subtotal, discount, total, payment_method, amount_paid, change_amount, status, shift_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'selesai', ?, ?)");
         $ins->execute([
             $invoiceNo,
@@ -762,13 +862,13 @@ function checkout(): void
             $subtotal, $discount, $total, $method, $paid, $change, (int) $shift['id'], $now,
         ]);
         $txId = (int) $pdo->lastInsertId();
-        $insItem = $pdo->prepare("INSERT INTO transaction_items (transaction_id, item_id, item_name, item_type, price, qty, line_total) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        $insItem = $pdo->prepare("INSERT INTO transaction_items (transaction_id, item_id, item_name, item_type, price, cost, qty, line_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?)");
         // UPDATE stok terjaga: baris hanya berubah bila stok benar-benar
         // cukup saat itu juga, jadi checkout bersamaan tidak bisa membuat
         // stok minus. Bila ada yang gagal, seluruh transaksi dibatalkan.
         $updStock = $pdo->prepare("UPDATE items SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?");
         foreach ($detail as $d) {
-            $insItem->execute([$txId, $d['item']['id'], $d['item']['name'], $d['item']['type'], $d['item']['price'], $d['qty'], $d['lineTotal']]);
+            $insItem->execute([$txId, $d['item']['id'], $d['item']['name'], $d['item']['type'], $d['item']['price'], (int) ($d['item']['cost'] ?? 0), $d['qty'], $d['lineTotal']]);
             if ($d['item']['type'] === 'barang') {
                 $updStock->execute([$d['qty'], $now, $d['item']['id'], $d['qty']]);
                 if ($updStock->rowCount() === 0) fail_out('Stok ' . $d['item']['name'] . ' tidak cukup');
@@ -779,6 +879,7 @@ function checkout(): void
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+    if ($discount > 0) log_audit('checkout_diskon', $invoiceNo . ' diskon Rp' . $discount);
 
     $stx = db()->prepare("SELECT * FROM transactions WHERE invoice_no = ?");
     $stx->execute([$invoiceNo]);
@@ -810,11 +911,24 @@ function cancel_transaction(int $id): void
                 $upStock->execute([(int) $r['qty'], $now, (int) $r['item_id']]);
             }
         }
+        // Shift yang sudah ditutup: uang yang diharapkan dihitung ulang
+        // karena pembatalan tunai mengurangi penjualan tunai shift itu.
+        if ($tx['shift_id'] && $tx['payment_method'] === 'Tunai') {
+            $ss = $pdo->prepare("SELECT * FROM shifts WHERE id = ?");
+            $ss->execute([(int) $tx['shift_id']]);
+            $shiftRow = $ss->fetch();
+            if ($shiftRow && $shiftRow['status'] === 'tutup') {
+                $expected = (int) ($shiftRow['expected_cash'] ?? 0) - (int) $tx['total'];
+                $us = $pdo->prepare("UPDATE shifts SET expected_cash = ?, difference = ? WHERE id = ?");
+                $us->execute([$expected, (int) ($shiftRow['closing_cash'] ?? 0) - $expected, (int) $shiftRow['id']]);
+            }
+        }
         $pdo->commit();
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) $pdo->rollBack();
         throw $e;
     }
+    log_audit('transaksi_batal', (string) $tx['invoice_no'] . ' total Rp' . (int) $tx['total']);
     json_out(['success' => true]);
 }
 
@@ -853,7 +967,7 @@ function report(array $query): void
     $st->execute([$start, $end]);
     $batal = $st->fetch();
 
-    $st = $pdo->prepare("SELECT COALESCE(SUM((ti.price - COALESCE(i.cost, 0)) * ti.qty), 0) AS profit FROM transaction_items ti JOIN transactions t ON t.id = ti.transaction_id LEFT JOIN items i ON i.id = ti.item_id WHERE t.status = 'selesai' AND t.created_at >= ? AND t.created_at < ?");
+    $st = $pdo->prepare("SELECT COALESCE(SUM((ti.price - COALESCE(ti.cost, i.cost, 0)) * ti.qty), 0) AS profit FROM transaction_items ti JOIN transactions t ON t.id = ti.transaction_id LEFT JOIN items i ON i.id = ti.item_id WHERE t.status = 'selesai' AND t.created_at >= ? AND t.created_at < ?");
     $st->execute([$start, $end]);
     $profitRow = $st->fetch();
 
@@ -943,15 +1057,29 @@ function current_shift(): void
 
 function open_shift(): void
 {
-    if (get_open_shift()) fail_out('Masih ada shift yang terbuka. Tutup dulu shift itu.');
-    $b = req_json();
-    $opening = max(0, jint($b['opening_cash'] ?? null));
-    $st = db()->prepare("INSERT INTO shifts (opened_at, opening_cash, status) VALUES (?, ?, 'buka')");
-    $st->execute([now_iso(), $opening]);
-    $id = (int) db()->lastInsertId();
-    $st2 = db()->prepare("SELECT * FROM shifts WHERE id = ?");
-    $st2->execute([$id]);
-    json_out(['success' => true, 'shift' => cast_shift($st2->fetch())], 201);
+    // Balapan dua pembukaan ditahan: SQLite oleh indeks unik parsial,
+    // MySQL oleh kunci bernama (tidak punya indeks parsial).
+    $isMysql = DB_DRIVER === 'mysql';
+    if ($isMysql) db()->query("SELECT GET_LOCK('a3motor_open_shift', 5)");
+    try {
+        if (get_open_shift()) fail_out('Masih ada shift yang terbuka. Tutup dulu shift itu.');
+        $b = req_json();
+        $opening = max(0, jint($b['opening_cash'] ?? null));
+        $st = db()->prepare("INSERT INTO shifts (opened_at, opening_cash, status) VALUES (?, ?, 'buka')");
+        try {
+            $st->execute([now_iso(), $opening]);
+        } catch (PDOException $e) {
+            fail_out('Masih ada shift yang terbuka. Tutup dulu shift itu.');
+        }
+        $id = (int) db()->lastInsertId();
+        $st2 = db()->prepare("SELECT * FROM shifts WHERE id = ?");
+        $st2->execute([$id]);
+        $shift = cast_shift($st2->fetch());
+        log_audit('shift_buka', 'modal awal Rp' . $opening);
+        json_out(['success' => true, 'shift' => $shift], 201);
+    } finally {
+        if ($isMysql) db()->query("SELECT RELEASE_LOCK('a3motor_open_shift')");
+    }
 }
 
 function close_shift(): void
@@ -967,10 +1095,14 @@ function close_shift(): void
     $t = shift_totals((int) $s['id']);
     $expected = $s['opening_cash'] + $t['tunai'];
     $st = db()->prepare("UPDATE shifts SET closed_at = ?, closing_cash = ?, expected_cash = ?, difference = ?, status = 'tutup', note = ? WHERE id = ?");
-    $st->execute([now_iso(), $closing, $expected, $closing - $expected, trim(jstr($b['note'] ?? '')), (int) $s['id']]);
+    $note = trim(jstr($b['note'] ?? ''));
+    $note = function_exists('mb_substr') ? mb_substr($note, 0, 500) : substr($note, 0, 500);
+    $st->execute([now_iso(), $closing, $expected, $closing - $expected, $note, (int) $s['id']]);
     $st2 = db()->prepare("SELECT * FROM shifts WHERE id = ?");
     $st2->execute([(int) $s['id']]);
-    json_out(['success' => true, 'shift' => cast_shift($st2->fetch()), 'totals' => $t, 'expected_cash' => $expected]);
+    $shift = cast_shift($st2->fetch());
+    log_audit('shift_tutup', 'selisih Rp' . ($closing - $expected));
+    json_out(['success' => true, 'shift' => $shift, 'totals' => $t, 'expected_cash' => $expected]);
 }
 
 function list_shifts(): void
@@ -1249,13 +1381,19 @@ function handle_api(string $path, string $method, array $query): void
         if ($path === '/api/settings' && $method === 'PUT') update_settings();
         if ($path === '/api/settings/logo' && $method === 'PUT') update_logo();
         if ($path === '/api/settings/logo' && $method === 'DELETE') delete_logo();
+        if ($path === '/api/audit' && $method === 'GET') {
+            $rows = db()->query("SELECT id, at, action, detail FROM audit_log ORDER BY id DESC LIMIT 100")->fetchAll();
+            foreach ($rows as &$r) $r['id'] = (int) $r['id'];
+            unset($r);
+            json_out(['success' => true, 'audit' => $rows]);
+        }
         if ($path === '/api/customers' && $method === 'GET') list_customers();
         if ($path === '/api/customers/detail' && $method === 'GET') customer_detail($query);
         fail_out('Endpoint tidak ditemukan', 404);
     } catch (A3HttpResponse $r) {
         throw $r;
     } catch (Throwable $e) {
-        fail_out('Server error: ' . $e->getMessage(), 500);
+        fail_out('Terjadi kesalahan di server. Coba lagi.', 500);
     }
 }
 

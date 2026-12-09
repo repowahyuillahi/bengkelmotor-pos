@@ -128,6 +128,18 @@ transaksi toko pada edisi PHP ini.
   `SETUP_CODE` di `config.php`, dan layar pembuatan PIN akan meminta
   kode itu. Sangat dianjurkan untuk instalasi yang bisa diakses publik.
 - PIN baru (pembuatan awal dan ganti PIN) wajib 6-8 digit angka.
+- Nomor nota berasal dari penghitung harian yang atomik di tabel
+  settings (bukan hitung baris), jadi tidak bertabrakan saat dua
+  checkout bersamaan dan tidak terpakai ulang.
+- Harga modal (HPP) disimpan sebagai snapshot di setiap baris
+  transaksi, jadi laba laporan masa lalu tidak berubah saat harga
+  modal item diubah. Baris lama tanpa snapshot memakai harga modal
+  item saat ini.
+- Aksi penting tercatat di tabel `audit_log` (buka/tutup shift,
+  pembatalan, diskon, penyesuaian stok, hapus item, ganti PIN) dan
+  tampil di menu Pengaturan > Aktivitas Terakhir.
+- Item yang sudah pernah dipakai transaksi tidak bisa dihapus, agar
+  riwayat laporan tetap utuh.
 - Zona waktu laporan mengikuti **WIB (Asia/Jakarta)**, sama seperti
   versi online.
 - Kuota Cloudflare tidak terpakai sama sekali oleh edisi ini.
