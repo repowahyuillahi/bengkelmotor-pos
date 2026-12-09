@@ -373,13 +373,19 @@ function req_json(): ?array
 }
 
 // ---------------------------------------------------------------------
-// PIN lock (kunci sesi identik dengan worker)
-// PIN disimpan sebagai sha256 hex dari "a3motor-pin:" . PIN.
+// PIN lock (semantik identik dengan worker Cloudflare)
+// PIN v2 disimpan sebagai "v2$<iterasi>$<salt hex>$<hash hex>" dengan
+// PBKDF2-HMAC-SHA256 atas "a3motor-pin:" . PIN dan salt acak 16 byte.
+// Format lama (sha256 hex polos) tetap diterima saat login lalu
+// otomatis ditingkatkan ke v2.
 // Cookie "a3session" = "<exp>.<hmac-sha256 hex>", kunci HMAC adalah
-// string pin_hash itu sendiri, pesan yang ditandatangani "a3motor:<exp>".
-// Masa berlaku 7 hari. Flag Secure HANYA ditambahkan bila request
-// benar-benar HTTPS, agar login tetap bisa lewat HTTP di jaringan
-// lokal XAMPP (http://192.168.x.x).
+// rahasia sesi acak di settings (session_secret), BUKAN hash PIN,
+// pesan yang ditandatangani "a3motor:<exp>". Masa berlaku 7 hari.
+// Flag Secure HANYA ditambahkan bila request benar-benar HTTPS, agar
+// login tetap bisa lewat HTTP di jaringan lokal XAMPP
+// (http://192.168.x.x).
+// Login dibatasi: 5x salah -> terkunci 5 menit (penghitung yang sama
+// dipakai untuk kode setup).
 // ---------------------------------------------------------------------
 const SESSION_COOKIE = 'a3session';
 const SESSION_DAYS = 7;
@@ -394,6 +400,84 @@ function request_is_https(): bool
 function get_pin_hash(): ?string
 {
     return get_setting('pin_hash');
+}
+
+const PIN_KDF_ITERATIONS = 100000;
+
+function hash_pin_v2(string $pin): string
+{
+    $saltHex = bin2hex(random_bytes(16));
+    $hash = hash_pbkdf2('sha256', 'a3motor-pin:' . $pin, hex2bin($saltHex), PIN_KDF_ITERATIONS, 64);
+    return 'v2$' . PIN_KDF_ITERATIONS . '$' . $saltHex . '$' . $hash;
+}
+
+// Mengembalikan ['ok' => bool, 'legacy' => bool].
+function verify_pin(string $pin, ?string $stored): array
+{
+    if (!$stored) return ['ok' => false, 'legacy' => false];
+    if (str_starts_with($stored, 'v2$')) {
+        $parts = explode('$', $stored);
+        if (count($parts) !== 4) return ['ok' => false, 'legacy' => false];
+        $iter = max(1000, min(600000, (int) $parts[1]));
+        if (!ctype_xdigit($parts[2]) || strlen($parts[2]) % 2 !== 0) return ['ok' => false, 'legacy' => false];
+        $calc = hash_pbkdf2('sha256', 'a3motor-pin:' . $pin, hex2bin($parts[2]), $iter, 64);
+        return ['ok' => hash_equals($parts[3], $calc), 'legacy' => false];
+    }
+    $legacy = hash('sha256', 'a3motor-pin:' . $pin);
+    return ['ok' => hash_equals($stored, $legacy), 'legacy' => true];
+}
+
+function get_session_secret(): string
+{
+    $secret = get_setting('session_secret');
+    if (!$secret) {
+        $secret = bin2hex(random_bytes(32));
+        set_setting('session_secret', $secret);
+        $secret = (string) get_setting('session_secret');
+    }
+    return $secret;
+}
+
+function rotate_session_secret(): void
+{
+    set_setting('session_secret', bin2hex(random_bytes(32)));
+}
+
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_SECONDS = 300;
+
+function login_lock_remaining(): int
+{
+    $until = (int) (get_setting('login_locked_until') ?? 0);
+    return max(0, $until - time());
+}
+
+function note_login_failure(): void
+{
+    $fails = (int) (get_setting('login_fails') ?? 0) + 1;
+    if ($fails >= LOGIN_MAX_FAILS) {
+        set_setting('login_locked_until', (string) (time() + LOGIN_LOCK_SECONDS));
+        set_setting('login_fails', '0');
+    } else {
+        set_setting('login_fails', (string) $fails);
+    }
+}
+
+function clear_login_failures(): void
+{
+    set_setting('login_fails', '0');
+    set_setting('login_locked_until', '0');
+}
+
+function lock_fail_out(): void
+{
+    $remaining = login_lock_remaining();
+    fail_out('Terlalu banyak percobaan salah. Coba lagi dalam ' . (int) ceil($remaining / 60) . ' menit.', 429);
+}
+
+function setup_code_required(): bool
+{
+    return defined('SETUP_CODE') && is_string(SETUP_CODE) && SETUP_CODE !== '';
 }
 
 function cookie_value(string $name): ?string
@@ -420,15 +504,14 @@ function is_authed(): bool
     $sig = $parts[1] ?? null;
     $exp = is_numeric($expStr) ? (int) $expStr : 0;
     if (!$exp || $exp < time()) return false;
-    $expected = hash_hmac('sha256', 'a3motor:' . $expStr, $pinHash);
+    $expected = hash_hmac('sha256', 'a3motor:' . $expStr, get_session_secret());
     return $sig !== null && hash_equals($expected, $sig);
 }
 
 function make_session_cookie(): string
 {
-    $pinHash = get_pin_hash();
     $exp = time() + SESSION_DAYS * 86400;
-    $sig = hash_hmac('sha256', 'a3motor:' . $exp, (string) $pinHash);
+    $sig = hash_hmac('sha256', 'a3motor:' . $exp, get_session_secret());
     $c = SESSION_COOKIE . '=' . $exp . '.' . $sig . '; Path=/; Max-Age=' . (SESSION_DAYS * 86400) . '; HttpOnly;';
     if (request_is_https()) $c .= ' Secure;';
     return $c . ' SameSite=Lax';
@@ -446,28 +529,47 @@ function valid_pin_format($pin): bool
     return is_string($pin) && preg_match('/^[0-9]{4,8}$/', $pin) === 1;
 }
 
+function valid_new_pin_format($pin): bool
+{
+    return is_string($pin) && preg_match('/^[0-9]{6,8}$/', $pin) === 1;
+}
+
 function handle_auth(string $path, string $method): void
 {
     try {
         if ($path === '/api/auth/status' && $method === 'GET') {
             $pinHash = get_pin_hash();
-            json_out(['success' => true, 'pin_set' => !!$pinHash, 'authed' => $pinHash ? is_authed() : false]);
+            json_out(['success' => true, 'pin_set' => !!$pinHash, 'setup_code_required' => setup_code_required(), 'authed' => $pinHash ? is_authed() : false]);
         }
         if ($path === '/api/auth/setup' && $method === 'POST') {
             if (get_pin_hash()) fail_out('PIN sudah dibuat. Masuk dengan PIN yang ada.', 409);
             $b = req_json();
-            if (!$b || !valid_pin_format($b['pin'] ?? null)) fail_out('PIN harus 4-8 digit angka');
-            $hash = hash('sha256', 'a3motor-pin:' . $b['pin']);
+            if (setup_code_required()) {
+                if (login_lock_remaining() > 0) lock_fail_out();
+                $provided = $b && isset($b['setup_code']) && is_string($b['setup_code']) ? $b['setup_code'] : '';
+                if (!hash_equals(hash('sha256', SETUP_CODE), hash('sha256', $provided))) {
+                    note_login_failure();
+                    fail_out('Kode setup salah', 403);
+                }
+            }
+            if (!$b || !valid_new_pin_format($b['pin'] ?? null)) fail_out('PIN harus 6-8 digit angka');
             $st = db()->prepare("INSERT INTO settings (`key`, value) VALUES ('pin_hash', ?)");
-            $st->execute([$hash]);
+            $st->execute([hash_pin_v2($b['pin'])]);
+            clear_login_failures();
             json_out(['success' => true], 200, ['Set-Cookie: ' . make_session_cookie()]);
         }
         if ($path === '/api/auth/login' && $method === 'POST') {
             $pinHash = get_pin_hash();
             if (!$pinHash) fail_out('PIN belum dibuat', 409);
+            if (login_lock_remaining() > 0) lock_fail_out();
             $b = req_json();
-            $hash = $b && isset($b['pin']) && is_string($b['pin']) ? hash('sha256', 'a3motor-pin:' . $b['pin']) : '';
-            if (!hash_equals($pinHash, $hash)) fail_out('PIN salah', 401);
+            $verdict = $b && isset($b['pin']) && is_string($b['pin']) ? verify_pin($b['pin'], $pinHash) : ['ok' => false, 'legacy' => false];
+            if (!$verdict['ok']) { note_login_failure(); fail_out('PIN salah', 401); }
+            clear_login_failures();
+            if ($verdict['legacy']) {
+                $st = db()->prepare("UPDATE settings SET value = ? WHERE `key` = 'pin_hash'");
+                $st->execute([hash_pin_v2($b['pin'])]);
+            }
             json_out(['success' => true], 200, ['Set-Cookie: ' . make_session_cookie()]);
         }
         if ($path === '/api/auth/logout' && $method === 'POST') {
@@ -476,13 +578,13 @@ function handle_auth(string $path, string $method): void
         if ($path === '/api/auth/change' && $method === 'POST') {
             if (!is_authed()) fail_out('Belum masuk', 401);
             $b = req_json();
-            if (!$b || !valid_pin_format($b['new_pin'] ?? null)) fail_out('PIN baru harus 4-8 digit angka');
+            if (!$b || !valid_new_pin_format($b['new_pin'] ?? null)) fail_out('PIN baru harus 6-8 digit angka');
             $pinHash = get_pin_hash();
-            $oldHash = isset($b['old_pin']) && is_string($b['old_pin']) ? hash('sha256', 'a3motor-pin:' . $b['old_pin']) : '';
-            if (!hash_equals((string) $pinHash, $oldHash)) fail_out('PIN lama salah', 401);
-            $hash = hash('sha256', 'a3motor-pin:' . $b['new_pin']);
+            $verdict = isset($b['old_pin']) && is_string($b['old_pin']) ? verify_pin($b['old_pin'], $pinHash) : ['ok' => false, 'legacy' => false];
+            if (!$verdict['ok']) fail_out('PIN lama salah', 401);
             $st = db()->prepare("UPDATE settings SET value = ? WHERE `key` = 'pin_hash'");
-            $st->execute([$hash]);
+            $st->execute([hash_pin_v2($b['new_pin'])]);
+            rotate_session_secret();
             json_out(['success' => true], 200, ['Set-Cookie: ' . make_session_cookie()]);
         }
         fail_out('Endpoint tidak ditemukan', 404);
@@ -554,11 +656,13 @@ function adjust_stock(int $id): void
     $item = $st->fetch();
     if (!$item) fail_out('Barang tidak ditemukan', 404);
     if ($item['type'] !== 'barang') fail_out('Jasa tidak memiliki stok');
-    $stock = (int) $item['stock'];
-    if ($stock + $qty < 0) fail_out('Stok tidak boleh minus');
-    $up = db()->prepare("UPDATE items SET stock = stock + ?, updated_at = ? WHERE id = ?");
-    $up->execute([$qty, now_iso(), $id]);
-    json_out(['success' => true, 'stock' => $stock + $qty]);
+    $up = db()->prepare("UPDATE items SET stock = stock + ?, updated_at = ? WHERE id = ? AND stock + ? >= 0");
+    $up->execute([$qty, now_iso(), $id, $qty]);
+    if ($up->rowCount() === 0) fail_out('Stok tidak boleh minus');
+    $st2 = db()->prepare("SELECT stock FROM items WHERE id = ?");
+    $st2->execute([$id]);
+    $row = $st2->fetch();
+    json_out(['success' => true, 'stock' => (int) ($row['stock'] ?? 0)]);
 }
 
 // ---------------------------------------------------------------------
@@ -600,6 +704,12 @@ function checkout(): void
     }
     $lines = array_values(array_filter($lines, fn($l) => $l['item_id'] > 0));
     if (count($lines) === 0) fail_out('Keranjang tidak valid');
+    // Gabung baris dengan item yang sama lebih dulu: tanpa ini, dua baris
+    // item yang sama masing-masing lolos cek stok dan stok bisa minus.
+    $mergedQty = [];
+    foreach ($lines as $l) $mergedQty[$l['item_id']] = ($mergedQty[$l['item_id']] ?? 0) + $l['qty'];
+    $lines = [];
+    foreach ($mergedQty as $itemId => $qty) $lines[] = ['item_id' => $itemId, 'qty' => $qty];
 
     $ids = array_values(array_unique(array_map(fn($l) => $l['item_id'], $lines)));
     $ph = implode(',', array_fill(0, count($ids), '?'));
@@ -653,10 +763,16 @@ function checkout(): void
         ]);
         $txId = (int) $pdo->lastInsertId();
         $insItem = $pdo->prepare("INSERT INTO transaction_items (transaction_id, item_id, item_name, item_type, price, qty, line_total) VALUES (?, ?, ?, ?, ?, ?, ?)");
-        $updStock = $pdo->prepare("UPDATE items SET stock = stock - ?, updated_at = ? WHERE id = ?");
+        // UPDATE stok terjaga: baris hanya berubah bila stok benar-benar
+        // cukup saat itu juga, jadi checkout bersamaan tidak bisa membuat
+        // stok minus. Bila ada yang gagal, seluruh transaksi dibatalkan.
+        $updStock = $pdo->prepare("UPDATE items SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?");
         foreach ($detail as $d) {
             $insItem->execute([$txId, $d['item']['id'], $d['item']['name'], $d['item']['type'], $d['item']['price'], $d['qty'], $d['lineTotal']]);
-            if ($d['item']['type'] === 'barang') $updStock->execute([$d['qty'], $now, $d['item']['id']]);
+            if ($d['item']['type'] === 'barang') {
+                $updStock->execute([$d['qty'], $now, $d['item']['id'], $d['qty']]);
+                if ($updStock->rowCount() === 0) fail_out('Stok ' . $d['item']['name'] . ' tidak cukup');
+            }
         }
         $pdo->commit();
     } catch (Throwable $e) {
@@ -683,8 +799,11 @@ function cancel_transaction(int $id): void
     $now = now_iso();
     $pdo->beginTransaction();
     try {
-        $up = $pdo->prepare("UPDATE transactions SET status = 'batal' WHERE id = ?");
+        // Klaim pembatalan bersyarat status: hanya yang berhasil mengubah
+        // 'selesai' -> 'batal' yang memulihkan stok (anti batal ganda).
+        $up = $pdo->prepare("UPDATE transactions SET status = 'batal' WHERE id = ? AND status = 'selesai'");
         $up->execute([$id]);
+        if ($up->rowCount() === 0) fail_out('Transaksi sudah dibatalkan');
         $upStock = $pdo->prepare("UPDATE items SET stock = stock + ?, updated_at = ? WHERE id = ?");
         foreach ($rows as $r) {
             if ($r['item_type'] === 'barang' && $r['item_id']) {

@@ -119,8 +119,15 @@ transaksi toko pada edisi PHP ini.
 
 - Semua endpoint `/api/*`, bentuk JSON, dan pesan error identik dengan
   versi Cloudflare, karena frontend-nya memang file yang sama.
-- PIN disimpan sebagai hash SHA-256; sesi login adalah cookie bertanda
-  tangan HMAC yang berlaku 7 hari, sama seperti versi Cloudflare.
+- PIN disimpan sebagai hash PBKDF2-HMAC-SHA256 dengan salt acak
+  (format v2; hash lama otomatis ditingkatkan saat login berhasil).
+  Sesi login adalah cookie bertanda tangan HMAC dengan kunci rahasia
+  acak tersendiri yang berlaku 7 hari, sama seperti versi Cloudflare.
+  Login dibatasi: 5 kali PIN salah membuat login terkunci 5 menit.
+- Pembuatan PIN pertama kali dapat dilindungi **kode setup**: isi
+  `SETUP_CODE` di `config.php`, dan layar pembuatan PIN akan meminta
+  kode itu. Sangat dianjurkan untuk instalasi yang bisa diakses publik.
+- PIN baru (pembuatan awal dan ganti PIN) wajib 6-8 digit angka.
 - Zona waktu laporan mengikuti **WIB (Asia/Jakarta)**, sama seperti
   versi online.
 - Kuota Cloudflare tidak terpakai sama sekali oleh edisi ini.

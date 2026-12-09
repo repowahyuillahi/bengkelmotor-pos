@@ -13,7 +13,7 @@
   :root{
     --accent:#4FB2FF; --accent-strong:#1B7BD4; --navy:#0E1930; --navy2:#1D2D4D;
     --ink:#0F172A; --muted:#475569; --bg:#FFFFFF; --bg-soft:#F1F5FD; --line:#E4ECFC;
-    --wa:#1FA855; --amber:#F59E0B;
+    --wa:#127A3E; --amber:#F59E0B;
     --ease:cubic-bezier(0.16, 1, 0.3, 1); --ease2:cubic-bezier(0.32, 0.72, 0, 1);
   }
   *{margin:0; padding:0; box-sizing:border-box}
@@ -43,9 +43,9 @@
   .btn-wa::after,.btn-blue::after{content:""; position:absolute; top:0; bottom:0; width:45%; left:-60%; background:linear-gradient(100deg, transparent, rgba(255,255,255,.35), transparent); transform:skewX(-18deg); transition:left .65s var(--ease); pointer-events:none}
   .btn-wa:hover::after,.btn-blue:hover::after{left:115%}
   .btn:active{transform:translateY(1px) scale(.98)}
-  .btn-wa{background:linear-gradient(105deg, #2BD46B, #1FA855 55%, #178A45); color:#fff; box-shadow:0 10px 24px rgba(31,168,85,.32), inset 0 1px 0 rgba(255,255,255,.25)}
+  .btn-wa{background:linear-gradient(105deg, #127A3E, #0F7A38 55%, #0A5A2A); color:#fff; box-shadow:0 10px 24px rgba(15,122,56,.32), inset 0 1px 0 rgba(255,255,255,.25)}
   .btn-wa:hover{transform:translateY(-2px); box-shadow:0 14px 30px rgba(31,168,85,.42), inset 0 1px 0 rgba(255,255,255,.25)}
-  .btn-blue{background:linear-gradient(105deg, var(--accent), var(--accent-strong) 60%, #1668B0); color:#fff; box-shadow:0 10px 24px rgba(27,123,212,.32), inset 0 1px 0 rgba(255,255,255,.28)}
+  .btn-blue{background:linear-gradient(105deg, #1668B0, #125892 60%, #0D4E86); color:#fff; box-shadow:0 10px 24px rgba(22,104,176,.32), inset 0 1px 0 rgba(255,255,255,.28)}
   .btn-blue:hover{transform:translateY(-2px); box-shadow:0 14px 30px rgba(27,123,212,.42), inset 0 1px 0 rgba(255,255,255,.28)}
   .btn-ghost{background:rgba(14,25,48,.45); color:#fff; border:2px solid rgba(255,255,255,.7); backdrop-filter:blur(3px); box-shadow:none}
   .btn-ghost:hover{border-color:#fff; background:rgba(14,25,48,.65); transform:translateY(-1px)}
@@ -67,7 +67,7 @@
   .trust-row{position:relative; z-index:1; display:flex; gap:10px; flex-wrap:wrap; padding:16px 0 26px}
   .trust{display:inline-flex; align-items:center; gap:8px; background:rgba(255,255,255,.12); border:1px solid rgba(255,255,255,.28); border-radius:999px; padding:7px 15px; font-size:14px; font-weight:600; backdrop-filter:blur(3px)}
   /* Stats */
-  .stats{background:linear-gradient(105deg, #1668B0, var(--accent-strong) 45%, #2E9BF0); color:#fff}
+  .stats{background:linear-gradient(105deg, #0D4E86, #1668B0); color:#fff}
   .stats-in{display:grid; grid-template-columns:repeat(4,1fr)}
   .stat-b{padding:20px 18px; border-left:1px solid rgba(255,255,255,.25)}
   .stat-b:first-child{border-left:none}
@@ -79,13 +79,13 @@
   @keyframes fadeUp{from{opacity:0; transform:translateY(26px)} to{opacity:1; transform:translateY(0)}}
   .stat-b .n{font-family:"Plus Jakarta Sans",sans-serif; font-weight:800; font-size:clamp(1.35rem, 5.2vw, 1.8rem); line-height:1.1}
   #stat-phone{font-size:clamp(.98rem, 4.4vw, 1.28rem); letter-spacing:.01em}
-  .stat-b .k{font-size:13.5px; color:#CDE6FF; letter-spacing:.06em; text-transform:uppercase}
+  .stat-b .k{font-size:13.5px; color:#D8ECFF; letter-spacing:.06em; text-transform:uppercase}
   /* Sections */
   section.blk{padding:72px 0}
   section.soft{background:var(--bg-soft)}
   section.navy{background:linear-gradient(135deg, var(--navy) 55%, var(--navy2)); color:#fff}
   .sec-head{max-width:680px; margin-bottom:36px}
-  .sec-head .kick{color:var(--accent-strong); font-weight:700; letter-spacing:.14em; text-transform:uppercase; font-size:13px; margin-bottom:10px; display:flex; align-items:center; gap:9px}
+  .sec-head .kick{color:#1668B0; font-weight:700; letter-spacing:.14em; text-transform:uppercase; font-size:13px; margin-bottom:10px; display:flex; align-items:center; gap:9px}
   .sec-head .kick::before{content:""; width:26px; height:3px; border-radius:99px; background:linear-gradient(90deg, var(--accent), var(--accent-strong)); flex:none}
   section.navy .sec-head .kick{color:var(--accent)}
   .sec-head h2{font-size:clamp(1.55rem, 3.6vw, 2.1rem); margin-bottom:10px}
@@ -120,11 +120,13 @@
   .step p{font-size:14.5px; color:#C3D6F2}
   .photo-duo{display:grid; grid-template-columns:1fr 1fr; gap:16px}
   .photo-duo figure{border-radius:18px; overflow:hidden; position:relative; box-shadow:0 14px 30px rgba(2,8,23,.35)}
+  .illus-tag{position:absolute; z-index:6; top:10px; left:10px; background:rgba(10,18,36,.8); color:#fff; font-size:11.5px; font-weight:600; letter-spacing:.05em; padding:4px 10px; border-radius:99px; text-transform:uppercase}
+  .illus-tag.hero-tag{top:auto; left:auto; right:14px; bottom:14px}
   .photo-duo img{width:100%; height:250px; object-fit:cover; display:block}
   .photo-duo figcaption{position:absolute; left:0; right:0; bottom:0; padding:26px 16px 12px; color:#fff; font-weight:600; font-size:14.5px; background:linear-gradient(transparent, rgba(10,18,36,.82))}
   /* Kenapa */
   .why-grid{display:grid; grid-template-columns:1fr 1fr; gap:26px; align-items:center}
-  .why-photo{border-radius:20px; overflow:hidden; box-shadow:0 16px 34px rgba(15,35,75,.14)}
+  .why-photo{border-radius:20px; overflow:hidden; position:relative; box-shadow:0 16px 34px rgba(15,35,75,.14)}
   .why-photo img{width:100%; height:100%; min-height:300px; object-fit:cover; display:block}
   .check-list{list-style:none; display:grid; gap:16px}
   .check-list li{display:flex; gap:12px}
@@ -187,7 +189,7 @@
     .sticky-bar{display:grid; grid-template-columns:1.2fr 1fr 1fr; position:fixed; left:0; right:0; bottom:0; z-index:70; background:var(--navy); box-shadow:0 -4px 18px rgba(2,8,23,.35); animation:barUp .7s var(--ease) .9s both}
     @keyframes barUp{from{transform:translateY(105%)} to{transform:translateY(0)}}
     .sticky-bar a{display:flex; align-items:center; justify-content:center; gap:7px; color:#fff; text-decoration:none; font-weight:700; font-size:14.5px; padding:14px 6px; cursor:pointer}
-    .sticky-bar a.wa{background:linear-gradient(105deg, #2BD46B, #1FA855 60%, #178A45)}
+    .sticky-bar a.wa{background:linear-gradient(105deg, #127A3E, #0F7A38 60%, #0A5A2A)}
     body{padding-bottom:55px}
     footer{padding-bottom:44px}
   }
@@ -231,7 +233,8 @@
 </header>
 
 <div class="hero" id="atas">
-  <div class="hero-media" role="img" aria-label="Suasana bengkel A3 Motor Service Station"></div>
+  <div class="hero-media" role="img" aria-label="Ilustrasi suasana bengkel motor"></div>
+  <span class="illus-tag hero-tag">Ilustrasi</span>
   <div class="wrap hero-in">
     <div class="hero-main">
       <span class="open-badge"><span class="dot" id="open-dot"></span><span id="open-text">Memuat status buka...</span></span>
@@ -299,8 +302,8 @@
       <div class="step reveal"><div class="no">4</div><h3>Servis Dikerjakan</h3><p>Pekerjaan dimulai setelah kamu setuju, dan selesai dengan nota rincian yang jelas.</p></div>
     </div>
     <div class="photo-duo">
-      <figure class="reveal"><img src="/galeri-cvt.jpg" alt="Teknisi memeriksa komponen CVT motor matic" loading="lazy"><figcaption>Pemeriksaan komponen CVT motor matic</figcaption></figure>
-      <figure class="reveal"><img src="/galeri-parts.jpg" alt="Rak suku cadang, oli, dan ban di area toko" loading="lazy"><figcaption>Suku cadang, oli, dan ban tersedia di toko</figcaption></figure>
+      <figure class="reveal"><img src="/galeri-cvt.jpg" alt="Ilustrasi teknisi memeriksa komponen CVT motor matic" loading="lazy"><span class="illus-tag">Ilustrasi</span><figcaption>Pemeriksaan komponen CVT motor matic (ilustrasi)</figcaption></figure>
+      <figure class="reveal"><img src="/galeri-parts.jpg" alt="Ilustrasi rak suku cadang, oli, dan ban di area toko" loading="lazy"><span class="illus-tag">Ilustrasi</span><figcaption>Suku cadang, oli, dan ban tersedia di toko (ilustrasi)</figcaption></figure>
     </div>
   </div>
 </section>
@@ -312,7 +315,7 @@
       <h2>Servis yang Jelas dari Awal</h2>
     </div>
     <div class="why-grid">
-      <div class="why-photo reveal"><img src="/nota.jpg" alt="Mekanik menyerahkan nota dan kunci motor kepada pelanggan" loading="lazy"></div>
+      <div class="why-photo reveal"><img src="/nota.jpg" alt="Ilustrasi mekanik menyerahkan nota dan kunci motor kepada pelanggan" loading="lazy"><span class="illus-tag">Ilustrasi</span></div>
       <ul class="check-list">
         <li class="reveal"><span class="ck"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div><h3>Nota untuk Setiap Transaksi</h3><p>Setiap servis dan pembelian selesai dengan nota rincian: item, jumlah, dan harga tertulis jelas.</p></div></li>
         <li class="reveal"><span class="ck"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg></span><div><h3>Harga Terbuka</h3><p>Daftar harga layanan tampil di halaman ini dan sama dengan harga di katalog kasir kami.</p></div></li>

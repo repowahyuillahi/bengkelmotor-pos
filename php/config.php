@@ -26,6 +26,16 @@ define('DB_DRIVER', 'sqlite');
 define('DB_SQLITE_PATH', __DIR__ . '/data/a3motor.sqlite');
 
 // ---------------------------------------------------------------------
+// KODE SETUP (opsional, sangat dianjurkan)
+// ---------------------------------------------------------------------
+// Bila diisi, pembuatan PIN pertama kali (layar "Buat PIN Kasir")
+// wajib memasukkan kode ini, jadi instalasi baru tidak bisa diklaim
+// orang lain yang kebetulan membuka alamat aplikasi lebih dulu.
+// Contoh: define('SETUP_CODE', 'GANTI-DENGAN-KODE-RAHASIA');
+// Kosongkan ('') bila tidak ingin memakai kode setup.
+define('SETUP_CODE', '');
+
+// ---------------------------------------------------------------------
 // KONEKSI MYSQL (hanya dipakai bila DB_DRIVER = 'mysql')
 // ---------------------------------------------------------------------
 define('DB_MYSQL_HOST', '127.0.0.1');
