@@ -293,13 +293,71 @@ async function report(env, url) {
   const { results: transactions } = await env.DB.prepare(
     `SELECT * FROM transactions WHERE ${range} ORDER BY id DESC LIMIT 500`
   ).bind(from, to).all();
+  const expRow = await env.DB.prepare(
+    "SELECT COALESCE(SUM(amount), 0) AS total FROM expenses WHERE date BETWEEN ? AND ?"
+  ).bind(from, to).first();
+  const grossProfit = profitRow.profit - totals.discount;
+  const expensesTotal = expRow ? expRow.total : 0;
   return json({
     success: true, from, to,
     revenue: totals.revenue, count: totals.count, discount: totals.discount,
     avg: totals.count ? Math.round(totals.revenue / totals.count) : 0,
-    profit: profitRow.profit - totals.discount, cancelled: batal.count,
+    profit: grossProfit, expenses: expensesTotal, net_profit: grossProfit - expensesTotal,
+    cancelled: batal.count,
     by_method: byMethod, by_day: byDay, top_items: topItems, by_type: byType, top_barang: topBarang, top_jasa: topJasa, transactions
   });
+}
+
+/* ---------------- Pengeluaran ---------------- */
+const EXPENSE_CATEGORIES = ["Listrik & Air", "Gaji", "Sewa", "Transport & Bensin", "Konsumsi", "ATK & Perlengkapan", "Peralatan", "Lainnya"];
+function validExpense(b) {
+  if (!b || !/^\d{4}-\d{2}-\d{2}$/.test(String(b.date || ""))) return "Tanggal tidak valid";
+  if (!EXPENSE_CATEGORIES.includes(String(b.category || ""))) return "Kategori tidak dikenal";
+  if (int(b.amount) <= 0) return "Jumlah harus lebih dari 0";
+  return null;
+}
+async function listExpenses(env, url) {
+  const dateRe = /^\d{4}-\d{2}-\d{2}$/;
+  let from = url.searchParams.get("from") || "";
+  let to = url.searchParams.get("to") || "";
+  const today = wibDateString();
+  if (!dateRe.test(from)) from = today.slice(0, 8) + "01";
+  if (!dateRe.test(to)) to = today;
+  if (from > to) { const t = from; from = to; to = t; }
+  const { results } = await env.DB.prepare(
+    "SELECT * FROM expenses WHERE date BETWEEN ? AND ? ORDER BY date DESC, id DESC LIMIT 500"
+  ).bind(from, to).all();
+  const total = results.reduce((s, e) => s + (e.amount || 0), 0);
+  return json({ success: true, from, to, expenses: results, total });
+}
+async function createExpense(env, req) {
+  const b = await req.json().catch(() => null);
+  const err = validExpense(b);
+  if (err) return fail(err);
+  const r = await env.DB.prepare(
+    "INSERT INTO expenses (date, category, description, amount, created_at) VALUES (?, ?, ?, ?, ?)"
+  ).bind(String(b.date), String(b.category), String(b.description || "").trim().slice(0, 255), int(b.amount), new Date().toISOString()).run();
+  const e = await env.DB.prepare("SELECT * FROM expenses WHERE id = ?").bind(r.meta.last_row_id).first();
+  await logAudit(env, "pengeluaran_catat", `${e.category} Rp${e.amount} (${e.date})`);
+  return json({ success: true, expense: e }, 201);
+}
+async function updateExpense(env, req, id) {
+  const b = await req.json().catch(() => null);
+  const err = validExpense(b);
+  if (err) return fail(err);
+  const existing = await env.DB.prepare("SELECT id FROM expenses WHERE id = ?").bind(id).first();
+  if (!existing) return fail("Pengeluaran tidak ditemukan", 404);
+  await env.DB.prepare(
+    "UPDATE expenses SET date = ?, category = ?, description = ?, amount = ? WHERE id = ?"
+  ).bind(String(b.date), String(b.category), String(b.description || "").trim().slice(0, 255), int(b.amount), id).run();
+  return json({ success: true });
+}
+async function deleteExpense(env, id) {
+  const e = await env.DB.prepare("SELECT * FROM expenses WHERE id = ?").bind(id).first();
+  if (!e) return fail("Pengeluaran tidak ditemukan", 404);
+  await env.DB.prepare("DELETE FROM expenses WHERE id = ?").bind(id).run();
+  await logAudit(env, "pengeluaran_hapus", `${e.category} Rp${e.amount} (${e.date})`);
+  return json({ success: true });
 }
 
 /* ---------------- Shifts ---------------- */
@@ -660,6 +718,12 @@ async function ensureMigrations(env) {
     `CREATE TABLE IF NOT EXISTS audit_log (
        id INTEGER PRIMARY KEY AUTOINCREMENT,
        at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT DEFAULT '')`,
+    // Pengeluaran operasional (menu Pengeluaran).
+    `CREATE TABLE IF NOT EXISTS expenses (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       date TEXT NOT NULL, category TEXT NOT NULL,
+       description TEXT DEFAULT '', amount INTEGER NOT NULL DEFAULT 0,
+       created_at TEXT NOT NULL)`,
     // Maksimal satu shift terbuka pada satu waktu, ditegakkan database.
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_one_open ON shifts (status) WHERE status = 'buka'",
     // Semai penghitung invoice dari nomor yang sudah ada, agar nomor
@@ -823,6 +887,11 @@ async function handleApi(env, req, url) {
     if (cancelMatch && m === "POST") return await cancelTransaction(env, int(cancelMatch[1]));
     if (p === "/api/summary" && m === "GET") return await summary(env);
     if (p === "/api/report" && m === "GET") return await report(env, url);
+    if (p === "/api/expenses" && m === "GET") return await listExpenses(env, url);
+    if (p === "/api/expenses" && m === "POST") return await createExpense(env, req);
+    const expMatch = p.match(/^\/api\/expenses\/(\d+)$/);
+    if (expMatch && m === "PUT") return await updateExpense(env, req, int(expMatch[1]));
+    if (expMatch && m === "DELETE") return await deleteExpense(env, int(expMatch[1]));
     if (p === "/api/shift" && m === "GET") return await currentShift(env);
     if (p === "/api/shift/open" && m === "POST") return await openShift(env, req);
     if (p === "/api/shift/close" && m === "POST") return await closeShift(env, req);

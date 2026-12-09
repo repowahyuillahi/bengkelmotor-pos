@@ -181,6 +181,30 @@
   .lock-err{color:var(--destructive); font-size:13px; min-height:18px; margin-top:8px}
   @media (prefers-reduced-motion: reduce){ *{transition:none !important} }
   @media print{ body *{visibility:hidden} #print-area, #print-area *{visibility:visible} #print-area{position:absolute; inset:0; padding:10px} }
+  /* Daftar kartu untuk layar kecil: tabel lebar diganti kartu ringkas. */
+  .m-list{display:none}
+  .m-card{border:1px solid var(--border); border-radius:var(--radius); padding:12px; margin-top:10px; background:var(--card)}
+  .m-card .mc-top{display:flex; justify-content:space-between; align-items:flex-start; gap:10px}
+  .m-card .mc-title{font-weight:600}
+  .m-card .mc-rows{margin-top:8px}
+  .m-card .mc-rows .row{padding:3px 0}
+  /* Navigasi bawah khusus layar kecil (pengganti hamburger untuk menu utama). */
+  .bottom-nav{display:none}
+  @media (max-width:1023px){
+    .bottom-nav{display:flex; position:fixed; left:0; right:0; bottom:0; z-index:46; background:var(--card); border-top:1px solid var(--border); box-shadow:0 -4px 16px rgba(16,24,40,.08)}
+    .bottom-nav button{flex:1; min-height:56px; background:none; border:none; color:var(--muted); font:inherit; font-size:11px; font-weight:600; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; cursor:pointer; padding:6px 2px}
+    .bottom-nav button.active{color:var(--accent)}
+    .content{padding-bottom:76px}
+  }
+  @media (max-width:900px){
+    .cart-bar.on{bottom:56px}
+    .content{padding-bottom:170px}
+  }
+  @media (max-width:640px){
+    .tblwrap{display:none}
+    .m-list{display:block}
+  }
+  @media print{ .bottom-nav{display:none !important} }
 </style>
 </head>
 <body class="booting">
@@ -196,7 +220,7 @@
     </div>
     <div class="side-sep"></div>
     <nav class="nav-group" aria-label="Menu">
-      <div class="nav-label">Menu</div>
+      <div class="nav-label">Utama</div>
       <button class="nav-btn active" id="nav-dashboard" onclick="showView('dashboard')">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>
         Dashboard
@@ -204,6 +228,19 @@
       <button class="nav-btn" id="nav-kasir" onclick="showView('kasir')">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
         Kasir
+      </button>
+      <div class="nav-label">Transaksi</div>
+      <button class="nav-btn" id="nav-riwayat" onclick="showView('riwayat')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
+        Riwayat
+      </button>
+      <button class="nav-btn" id="nav-shift" onclick="showView('shift')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+        Shift
+      </button>
+      <button class="nav-btn" id="nav-pelanggan" onclick="showView('pelanggan')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+        Pelanggan
       </button>
       <div class="nav-label">Katalog</div>
       <button class="nav-btn" id="nav-barang" onclick="showView('barang')">
@@ -214,23 +251,20 @@
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
         Kelola Jasa
       </button>
-      <button class="nav-btn" id="nav-riwayat" onclick="showView('riwayat')">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>
-        Riwayat
-      </button>
+      <div class="nav-label">Keuangan</div>
       <button class="nav-btn" id="nav-laporan" onclick="showView('laporan')">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>
         Laporan
       </button>
-      <button class="nav-btn" id="nav-pelanggan" onclick="showView('pelanggan')">
-        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-        Pelanggan
+      <button class="nav-btn" id="nav-pengeluaran" onclick="showView('pengeluaran')">
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+        Pengeluaran
       </button>
+      <div class="nav-label">Sistem</div>
       <button class="nav-btn" id="nav-pengaturan" onclick="showView('pengaturan')">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
         Pengaturan Toko
       </button>
-      <div class="nav-label">Akun</div>
       <button class="nav-btn" onclick="openModal('modal-pin')">
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="7.5" cy="15.5" r="4.5"/><path d="m11 12 9.5-9.5"/><path d="M15.5 7.5 19 11"/></svg>
         Ganti PIN
@@ -276,6 +310,8 @@
       <div class="card box"><div class="muted small">PENDAPATAN PART BULAN INI</div><div class="num" id="dash-rev-barang-month">Rp0</div><div class="muted small dash-note" id="dash-qty-barang-month"></div></div>
       <div class="card box"><div class="muted small">PENDAPATAN JASA BULAN INI</div><div class="num" id="dash-rev-jasa-month">Rp0</div><div class="muted small dash-note" id="dash-qty-jasa-month"></div></div>
       <div class="card box"><div class="muted small">TRANSAKSI BATAL BULAN INI</div><div class="num" id="dash-cancelled-month">0</div><div class="muted small dash-note">Tidak dihitung sebagai pendapatan</div></div>
+      <div class="card box"><div class="muted small">PENGELUARAN BULAN INI</div><div class="num" id="dash-exp-month">Rp0</div><div class="muted small dash-note" id="dash-exp-month-prev"></div></div>
+      <div class="card box"><div class="muted small">LABA BERSIH BULAN INI</div><div class="num"><span id="dash-net-month">Rp0</span><span id="dash-net-month-growth"></span></div><div class="muted small dash-note" id="dash-net-month-prev"></div></div>
     </div>
     <div class="card" style="margin-bottom:16px">
       <h2 class="rep-h">Pendapatan 30 Hari Terakhir</h2>
@@ -401,12 +437,13 @@
       <div class="toolbar">
         <input id="riwayat-search" placeholder="Cari nota / pelanggan / plat..." oninput="renderRiwayat()" style="max-width:320px" aria-label="Cari transaksi">
       </div>
-      <div style="overflow-x:auto; margin-top:10px">
+      <div class="tblwrap" style="overflow-x:auto; margin-top:10px">
       <table>
         <thead><tr><th>Nota</th><th>Waktu (WIB)</th><th>Pelanggan</th><th>Plat</th><th>Total</th><th>Bayar</th><th>Status</th><th style="text-align:right">Aksi</th></tr></thead>
         <tbody id="riwayat-body"></tbody>
       </table>
       </div>
+      <div class="m-list" id="riwayat-cards"></div>
       <div id="riwayat-state"></div>
     </div>
   </section>
@@ -438,6 +475,8 @@
       <div class="card box"><div class="muted small">TRANSAKSI SELESAI</div><div class="num" id="rep-count">0</div></div>
       <div class="card box"><div class="muted small">RATA-RATA PER TRANSAKSI</div><div class="num" id="rep-avg">Rp0</div></div>
       <div class="card box"><div class="muted small">PERKIRAAN LABA KOTOR</div><div class="num" id="rep-profit">Rp0</div></div>
+      <div class="card box"><div class="muted small">PENGELUARAN</div><div class="num" id="rep-expenses">Rp0</div></div>
+      <div class="card box"><div class="muted small">PERKIRAAN LABA BERSIH</div><div class="num" id="rep-net">Rp0</div><div class="muted small">Laba kotor dikurangi pengeluaran</div></div>
       <div class="card box"><div class="muted small">PENDAPATAN PART</div><div class="num" id="rep-rev-barang">Rp0</div><div class="muted small" id="rep-qty-barang"></div></div>
       <div class="card box"><div class="muted small">PENDAPATAN JASA</div><div class="num" id="rep-rev-jasa">Rp0</div><div class="muted small" id="rep-qty-jasa"></div></div>
     </div>
@@ -468,13 +507,49 @@
         <tbody id="rep-tx"></tbody>
       </table></div>
     </div>
-    <div class="card" style="margin-top:16px">
+  </section>
+
+  <!-- SHIFT -->
+  <section id="view-shift" class="view" aria-label="Shift kasir">
+    <div class="card" style="margin-bottom:16px">
+      <h2 class="rep-h">Shift Saat Ini</h2>
+      <p id="shift-view-status" style="margin-bottom:10px">Memuat...</p>
+      <button class="btn accent" id="shift-view-btn" onclick="shiftAction()">Buka Shift</button>
+    </div>
+    <div class="card">
       <h2 class="rep-h">Riwayat Shift</h2>
-      <div style="overflow-x:auto"><table>
+      <div class="tblwrap" style="overflow-x:auto"><table>
         <thead><tr><th>Buka</th><th>Tutup</th><th>Modal Awal</th><th>Penjualan</th><th>Kas Diharapkan</th><th>Kas Aktual</th><th>Selisih</th><th>Status</th></tr></thead>
         <tbody id="shift-history"></tbody>
       </table></div>
+      <div class="m-list" id="shift-cards"></div>
       <div id="shift-history-state"></div>
+    </div>
+  </section>
+
+  <!-- PENGELUARAN -->
+  <section id="view-pengeluaran" class="view" aria-label="Pengeluaran operasional">
+    <div class="stat">
+      <div class="card box"><div class="muted small">TOTAL PENGELUARAN PERIODE INI</div><div class="num" id="exp-total">Rp0</div></div>
+      <div class="card box"><div class="muted small">JUMLAH CATATAN</div><div class="num" id="exp-count">0</div></div>
+    </div>
+    <div class="card">
+      <div class="toolbar">
+        <label for="exp-from" style="margin:0">Dari</label>
+        <input type="date" id="exp-from" style="width:auto">
+        <label for="exp-to" style="margin:0">Sampai</label>
+        <input type="date" id="exp-to" style="width:auto">
+        <button class="btn" onclick="loadExpenses()">Terapkan</button>
+        <div class="sp"></div>
+        <button class="btn accent" onclick="openExpenseModal()">+ Catat Pengeluaran</button>
+      </div>
+      <div class="tblwrap" style="overflow-x:auto; margin-top:10px"><table>
+        <thead><tr><th>Tanggal</th><th>Kategori</th><th>Keterangan</th><th>Jumlah</th><th style="text-align:right">Aksi</th></tr></thead>
+        <tbody id="exp-rows"></tbody>
+      </table></div>
+      <div class="m-list" id="exp-cards"></div>
+      <div id="exp-state"></div>
+      <p class="muted small" style="margin-top:10px">Pengeluaran operasional (listrik, gaji, sewa, dan lainnya) tercatat di sini dan otomatis mengurangi laba kotor menjadi laba bersih di Laporan dan Dashboard.</p>
     </div>
   </section>
 
@@ -491,10 +566,11 @@
         <div class="sp"></div>
         <span class="muted small">Diurutkan dari kunjungan terakhir</span>
       </div>
-      <div style="overflow-x:auto"><table>
+      <div class="tblwrap" style="overflow-x:auto"><table>
         <thead><tr><th>Pelanggan</th><th>Plat</th><th>No HP</th><th>Kunjungan</th><th>Total Belanja</th><th>Terakhir Datang</th><th></th></tr></thead>
         <tbody id="cust-rows"></tbody>
       </table></div>
+      <div class="m-list" id="cust-cards"></div>
       <div id="cust-state"></div>
       <p class="muted small" style="margin-top:10px">Daftar ini terbentuk otomatis dari nama, plat, dan nomor HP yang diisi saat transaksi di kasir. Transaksi tanpa nama dan plat tidak tercatat di sini. Kunjungan dan total belanja hanya menghitung transaksi yang selesai.</p>
     </div>
@@ -757,7 +833,7 @@
 <script>
 const rp = n => "Rp" + new Intl.NumberFormat("id-ID").format(Number(n) || 0);
 const $ = id => document.getElementById(id);
-const TITLES = { dashboard: "Dashboard", kasir: "Kasir", barang: "Stok Barang", jasa: "Kelola Jasa", riwayat: "Riwayat Transaksi", laporan: "Laporan", pelanggan: "Data Pelanggan", pengaturan: "Pengaturan Toko" };
+const TITLES = { dashboard: "Dashboard", kasir: "Kasir", barang: "Stok Barang", jasa: "Kelola Jasa", riwayat: "Riwayat Transaksi", shift: "Shift Kasir", laporan: "Laporan", pengeluaran: "Pengeluaran", pelanggan: "Data Pelanggan", pengaturan: "Pengaturan Toko" };
 let ITEMS = [];
 let CART = new Map();
 let currentTxId = null;
@@ -785,21 +861,24 @@ function clearSensitiveDom() {
   // Saat sesi berakhir / aplikasi dikunci, data yang sudah ter-render
   // dibersihkan agar tidak tertinggal terbaca di balik layar kunci.
   try { CART.clear(); } catch (e) {}
-  for (const id of ["kasir-items", "cart-lines", "riwayat-body", "cust-rows", "dash-top"]) {
+  for (const id of ["kasir-items", "cart-lines", "riwayat-body", "riwayat-cards", "cust-rows", "cust-cards", "exp-rows", "exp-cards", "shift-history", "shift-cards", "dash-top"]) {
     const el = $(id); if (el) el.innerHTML = "";
   }
 }
 function showView(name) {
-  for (const v of ["dashboard", "kasir", "barang", "jasa", "riwayat", "laporan", "pelanggan", "pengaturan"]) {
+  for (const v of ["dashboard", "kasir", "barang", "jasa", "riwayat", "shift", "laporan", "pengeluaran", "pelanggan", "pengaturan"]) {
     $("view-" + v).classList.toggle("active", v === name);
     const nav = $("nav-" + v);
     nav.classList.toggle("active", v === name);
     if (v === name) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current");
   }
   $("page-title").textContent = TITLES[name];
+  for (const b of document.querySelectorAll("[data-bnav]")) b.classList.toggle("active", b.dataset.bnav === name);
   toggleSidebar(false);
   if (name === "dashboard") loadDashboard();
   if (name === "riwayat") loadSummary();
+  if (name === "shift") { loadShift(); loadShifts(); }
+  if (name === "pengeluaran") initExpenses();
   if (name === "laporan") { if ($("rep-from").value) loadReport(); else setPeriod("today"); }
   if (name === "pelanggan") loadCustomers();
   if (name === "pengaturan") { $("set-name").value = STORE.name; $("set-address").value = STORE.address; $("set-phone").value = STORE.phone; $("theme-accent").value = THEME.accent; $("theme-sidebar").value = THEME.sidebar; $("set-lat").value = MAPLOC.lat; $("set-lng").value = MAPLOC.lng; renderPresets(); renderMapFacade(); pendingLogo = null; $("btn-save-logo").style.display = "none"; applyLogo(); loadAudit(); }
@@ -1414,6 +1493,16 @@ async function renderRiwayat() {
       <td><span class="badge ${tx.status}">${tx.status === "batal" ? "Batal" : "Selesai"}</span></td>
       <td style="text-align:right"><button class="btn secondary sm" onclick="showReceipt(${tx.id})">Nota</button></td>
     </tr>`).join("");
+    $("riwayat-cards").innerHTML = d.transactions.map(tx => `<div class="m-card">
+      <div class="mc-top"><span class="mc-title num">${escapeHtml(tx.invoice_no)}</span><span class="badge ${tx.status}">${tx.status === "batal" ? "Batal" : "Selesai"}</span></div>
+      <div class="mc-rows">
+        <div class="row"><span class="muted">Waktu</span><span>${fmtTime(tx.created_at)}</span></div>
+        <div class="row"><span class="muted">Pelanggan</span><span>${escapeHtml(tx.customer_name || "-")}${tx.plate ? " • " + escapeHtml(tx.plate) : ""}</span></div>
+        <div class="row"><span class="muted">Bayar</span><span>${escapeHtml(tx.payment_method)}</span></div>
+        <div class="row total"><span>Total</span><span class="num">${rp(tx.total)}</span></div>
+      </div>
+      <button class="btn secondary" style="width:100%; margin-top:10px" onclick="showReceipt(${tx.id})">Lihat Nota</button>
+    </div>`).join("");
   } catch (e) {
     if (seq !== riwayatSeq) return;
     stateBox($("riwayat-state"), "err", "Riwayat gagal dimuat. Periksa koneksi lalu coba lagi.");
@@ -1432,13 +1521,18 @@ async function loadShift() {
 function renderShift() {
   const st = $("shift-status"), btn = $("shift-btn"), banner = $("kasir-shift-banner");
   if (!st || !btn || !banner) return;
+  const vs = $("shift-view-status"), vb = $("shift-view-btn");
   if (SHIFT && SHIFT.shift) {
     st.innerHTML = "Sedang berjalan sejak " + fmtTime(SHIFT.shift.opened_at) + "<br>Modal awal " + rp(SHIFT.shift.opening_cash) + " • " + SHIFT.totals.count + " transaksi";
     btn.textContent = "Tutup Shift";
     banner.innerHTML = "";
+    if (vs) vs.innerHTML = "Shift sedang berjalan sejak " + fmtTime(SHIFT.shift.opened_at) + ".<br>Modal awal " + rp(SHIFT.shift.opening_cash) + " • " + SHIFT.totals.count + " transaksi • Penjualan " + rp(SHIFT.totals.sales);
+    if (vb) vb.textContent = "Tutup Shift";
   } else {
     st.textContent = "Belum ada shift yang dibuka.";
     btn.textContent = "Buka Shift";
+    if (vs) vs.textContent = "Belum ada shift yang dibuka. Buka shift untuk mulai mencatat transaksi hari ini.";
+    if (vb) vb.textContent = "Buka Shift";
     banner.innerHTML = '<div class="state-box warn" style="margin:0 0 16px">Belum ada shift yang dibuka. Transaksi tidak bisa dilakukan sebelum shift dibuka. <button class="btn sm" style="margin-left:8px" onclick="shiftAction()">Buka Shift</button></div>';
   }
   renderCart();
@@ -1511,9 +1605,103 @@ async function loadShifts() {
       <td class="num">${s.difference === null ? "-" : rp(s.difference)}</td>
       <td><span class="badge selesai">${s.status === "buka" ? "Berjalan" : "Tutup"}</span></td>
     </tr>`).join("");
+    const sc = $("shift-cards");
+    if (sc) sc.innerHTML = d.shifts.map(s => `<div class="m-card">
+      <div class="mc-top"><span class="mc-title">${fmtTime(s.opened_at)}</span><span class="badge selesai">${s.status === "buka" ? "Berjalan" : "Tutup"}</span></div>
+      <div class="mc-rows">
+        <div class="row"><span class="muted">Tutup</span><span>${s.closed_at ? fmtTime(s.closed_at) : "-"}</span></div>
+        <div class="row"><span class="muted">Modal awal</span><span class="num">${rp(s.opening_cash)}</span></div>
+        <div class="row"><span class="muted">Penjualan</span><span class="num">${rp(s.sales)} (${s.tx_count}x)</span></div>
+        <div class="row"><span class="muted">Kas diharapkan</span><span class="num">${s.expected_cash === null ? "-" : rp(s.expected_cash)}</span></div>
+        <div class="row"><span class="muted">Kas aktual</span><span class="num">${s.closing_cash === null ? "-" : rp(s.closing_cash)}</span></div>
+        <div class="row total"><span>Selisih</span><span class="num">${s.difference === null ? "-" : rp(s.difference)}</span></div>
+      </div>
+    </div>`).join("");
   } catch (e) {
     stateBox($("shift-history-state"), "err", "Riwayat shift gagal dimuat.");
   }
+}
+
+/* ---------- PENGELUARAN ---------- */
+const EXP_CATEGORIES = ["Listrik & Air", "Gaji", "Sewa", "Transport & Bensin", "Konsumsi", "ATK & Perlengkapan", "Peralatan", "Lainnya"];
+let EXPENSES = [];
+let expInitDone = false;
+let expSeq = 0;
+function initExpenses() {
+  if (!expInitDone) {
+    expInitDone = true;
+    $("ex-category").innerHTML = EXP_CATEGORIES.map(c => `<option>${c}</option>`).join("");
+    const today = wibToday();
+    $("exp-from").value = today.slice(0, 8) + "01";
+    $("exp-to").value = today;
+  }
+  loadExpenses();
+}
+async function loadExpenses() {
+  const seq = ++expSeq;
+  const from = $("exp-from").value || wibToday();
+  const to = $("exp-to").value || wibToday();
+  stateBox($("exp-state"), "info", "Memuat pengeluaran...");
+  try {
+    const d = await api("/api/expenses?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to));
+    if (seq !== expSeq) return;
+    EXPENSES = d.expenses || [];
+    $("exp-total").textContent = rp(d.total || 0);
+    $("exp-count").textContent = EXPENSES.length;
+    stateBox($("exp-state"), EXPENSES.length ? null : "info", EXPENSES.length ? null : "Belum ada pengeluaran pada periode ini.");
+    $("exp-rows").innerHTML = EXPENSES.map(e => `<tr>
+      <td>${fmtDay(e.date)}</td>
+      <td>${escapeHtml(e.category)}</td>
+      <td>${escapeHtml(e.description || "-")}</td>
+      <td class="num">${rp(e.amount)}</td>
+      <td style="text-align:right; white-space:nowrap"><button class="btn secondary sm" onclick="openExpenseModal(${e.id})">Ubah</button> <button class="btn secondary sm" onclick="deleteExpense(${e.id})">Hapus</button></td>
+    </tr>`).join("");
+    $("exp-cards").innerHTML = EXPENSES.map(e => `<div class="m-card">
+      <div class="mc-top"><span class="mc-title">${escapeHtml(e.category)}</span><span class="num" style="font-weight:700">${rp(e.amount)}</span></div>
+      <div class="mc-rows">
+        <div class="row"><span class="muted">Tanggal</span><span>${fmtDay(e.date)}</span></div>
+        <div class="row"><span class="muted">Keterangan</span><span>${escapeHtml(e.description || "-")}</span></div>
+      </div>
+      <div style="display:flex; gap:8px; margin-top:10px">
+        <button class="btn secondary" style="flex:1" onclick="openExpenseModal(${e.id})">Ubah</button>
+        <button class="btn secondary" style="flex:1" onclick="deleteExpense(${e.id})">Hapus</button>
+      </div>
+    </div>`).join("");
+  } catch (e) {
+    if (seq !== expSeq) return;
+    stateBox($("exp-state"), "err", "Pengeluaran gagal dimuat. Periksa koneksi lalu coba lagi.");
+  }
+}
+function openExpenseModal(id) {
+  const e = id ? EXPENSES.find(x => x.id === id) : null;
+  $("expense-form-title").textContent = e ? "Ubah Pengeluaran" : "Catat Pengeluaran";
+  $("ex-id").value = e ? e.id : "";
+  $("ex-date").value = e ? e.date : wibToday();
+  $("ex-category").value = e ? e.category : EXP_CATEGORIES[0];
+  $("ex-desc").value = e ? (e.description || "") : "";
+  $("ex-amount").value = e ? e.amount : "";
+  openModal("modal-expense");
+}
+async function saveExpense() {
+  const id = $("ex-id").value;
+  const body = { date: $("ex-date").value, category: $("ex-category").value, description: $("ex-desc").value.trim(), amount: Number($("ex-amount").value) || 0 };
+  if (!body.date) { toast("Tanggal wajib diisi", true); return; }
+  if (body.amount <= 0) { toast("Jumlah harus lebih dari 0", true); return; }
+  try {
+    await api(id ? "/api/expenses/" + id : "/api/expenses", { method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    closeModal("modal-expense");
+    toast(id ? "Pengeluaran diubah" : "Pengeluaran dicatat");
+    loadExpenses();
+  } catch (e) { toast(e.message, true); }
+}
+async function deleteExpense(id) {
+  const e = EXPENSES.find(x => x.id === id);
+  if (!(await askConfirm("Hapus Pengeluaran", "Hapus catatan " + (e ? e.category + " " + rp(e.amount) : "pengeluaran") + "? Tindakan ini tidak bisa dibatalkan.", "Ya, Hapus"))) return;
+  try {
+    await api("/api/expenses/" + id, { method: "DELETE" });
+    toast("Pengeluaran dihapus");
+    loadExpenses();
+  } catch (e) { toast(e.message, true); }
 }
 
 /* ---------- PELANGGAN ---------- */
@@ -1554,6 +1742,17 @@ function renderCustomers() {
       <td>${fmtTime(c.last_visit)}</td>
       <td style="text-align:right"><button class="btn secondary sm cust-open" data-key="${escapeHtml(c.key)}">Riwayat</button></td>
     </tr>`).join("");
+  $("cust-cards").innerHTML = rows.map(c => `
+    <div class="m-card">
+      <div class="mc-top"><span class="mc-title">${escapeHtml(c.name || "Tanpa nama")}</span><span class="badge">${c.visits} kunjungan</span></div>
+      <div class="mc-rows">
+        <div class="row"><span class="muted">Plat</span><span>${c.plate ? `<span class="num">${escapeHtml(c.plate)}</span>${c.plates && c.plates.length > 1 ? ` <span class="muted">(+${c.plates.length - 1} plat lain)</span>` : ""}` : '<span class="muted">Tidak ada plat</span>'}</span></div>
+        <div class="row"><span class="muted">No HP</span><span>${c.phone ? `<span class="num">${escapeHtml(c.phone)}</span>` : '<span class="muted">Tidak ada nomor</span>'}</span></div>
+        <div class="row"><span class="muted">Total belanja</span><span class="num">${rp(c.total_spent)}</span></div>
+        <div class="row"><span class="muted">Terakhir datang</span><span>${fmtTime(c.last_visit)}</span></div>
+      </div>
+      <button class="btn secondary cust-open" style="width:100%; margin-top:10px" data-key="${escapeHtml(c.key)}">Lihat Riwayat</button>
+    </div>`).join("");
   // Kunci pelanggan dibawa lewat data-key (bukan string JS inline),
   // jadi nama/plat aneh tidak bisa menyuntikkan skrip.
   document.querySelectorAll(".cust-open").forEach(b => b.addEventListener("click", () => openCustomer(b.dataset.key)));
@@ -1630,6 +1829,8 @@ async function loadReport() {
     $("rep-count").textContent = d.count;
     $("rep-avg").textContent = rp(d.avg);
     $("rep-profit").textContent = rp(d.profit);
+    $("rep-expenses").textContent = rp(d.expenses || 0);
+    $("rep-net").textContent = rp(d.net_profit ?? d.profit);
     $("rep-methods").innerHTML = d.by_method.length
       ? d.by_method.map(m => `<div class="row"><span>${escapeHtml(m.method)} <span class="muted small">(${m.count}x)</span></span><span class="num">${rp(m.revenue)}</span></div>`).join("")
       : '<p class="muted">Belum ada data.</p>';
@@ -1656,7 +1857,6 @@ async function loadReport() {
       <td class="num">${rp(tx.total)}</td><td>${escapeHtml(tx.payment_method)}</td>
       <td><span class="badge ${tx.status}">${tx.status === "batal" ? "Batal" : "Selesai"}</span></td>
     </tr>`).join("");
-    loadShifts();
   } catch (e) {
     stateBox($("laporan-state"), "err", 'Laporan gagal dimuat. <button class="btn secondary sm" onclick="loadReport()">Coba lagi</button>');
   }
@@ -1813,6 +2013,11 @@ async function loadDashboard() {
     $("dash-rev-jasa-month").textContent = rp(typeJasa.revenue);
     $("dash-qty-jasa-month").textContent = typeJasa.qty + " jasa terjual";
     $("dash-cancelled-month").textContent = rMonth.cancelled;
+    $("dash-exp-month").textContent = rp(rMonth.expenses || 0);
+    $("dash-exp-month-prev").textContent = "Bulan lalu " + rp(rPrevMonth.expenses || 0);
+    $("dash-net-month").textContent = rp(rMonth.net_profit ?? rMonth.profit);
+    $("dash-net-month-growth").innerHTML = growthBadge(rMonth.net_profit ?? rMonth.profit, rPrevMonth.net_profit ?? rPrevMonth.profit);
+    $("dash-net-month-prev").textContent = "Bulan lalu " + rp(rPrevMonth.net_profit ?? rPrevMonth.profit);
     renderDash30(r30, today);
     renderDash6(r6, today);
     renderDashBottom(rMonth);
@@ -1879,6 +2084,8 @@ function buildXlsx(d) {
     ["Transaksi Selesai", d.count],
     ["Rata-rata per Transaksi", d.avg],
     ["Perkiraan Laba Kotor", d.profit],
+    ["Total Pengeluaran", d.expenses || 0],
+    ["Perkiraan Laba Bersih", d.net_profit ?? d.profit],
     ["Total Diskon", d.discount],
     ["Transaksi Dibatalkan", d.cancelled],
     [],
@@ -1940,6 +2147,8 @@ function buildPdf(d) {
   sumRow("Transaksi Selesai", String(d.count));
   sumRow("Rata-rata per Transaksi", rp(d.avg));
   sumRow("Perkiraan Laba Kotor", rp(d.profit));
+  sumRow("Total Pengeluaran", rp(d.expenses || 0));
+  sumRow("Perkiraan Laba Bersih", rp(d.net_profit ?? d.profit));
   sumRow("Transaksi Dibatalkan", String(d.cancelled));
   y -= 8;
   line("Per Metode Pembayaran", 11, true, 3);
@@ -2052,5 +2261,32 @@ async function boot() {
 }
 boot();
 </script>
+<div class="modal-bg" id="modal-expense" role="dialog" aria-modal="true" aria-labelledby="expense-form-title">
+  <div class="modal">
+    <button class="modal-x" onclick="closeModal('modal-expense')" aria-label="Tutup dialog"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
+    <h3 id="expense-form-title">Catat Pengeluaran</h3>
+    <input type="hidden" id="ex-id">
+    <label for="ex-date">Tanggal</label>
+    <input type="date" id="ex-date">
+    <label for="ex-category">Kategori</label>
+    <select id="ex-category"></select>
+    <label for="ex-desc">Keterangan</label>
+    <input id="ex-desc" maxlength="255" placeholder="Contoh: Token listrik, gaji mekanik">
+    <label for="ex-amount">Jumlah (Rp)</label>
+    <input id="ex-amount" type="number" min="1" placeholder="0">
+    <div class="actions">
+      <button class="btn secondary" onclick="closeModal('modal-expense')">Batal</button>
+      <button class="btn" onclick="saveExpense()">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<nav class="bottom-nav" aria-label="Menu utama">
+  <button data-bnav="dashboard" class="active" onclick="showView('dashboard')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></svg>Dashboard</button>
+  <button data-bnav="kasir" onclick="showView('kasir')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>Kasir</button>
+  <button data-bnav="riwayat" onclick="showView('riwayat')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M8 7h8"/><path d="M8 11h8"/><path d="M8 15h5"/></svg>Riwayat</button>
+  <button data-bnav="laporan" onclick="showView('laporan')"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M18 17V9"/><path d="M13 17V5"/><path d="M8 17v-3"/></svg>Laporan</button>
+  <button data-bnav="lainnya" onclick="toggleSidebar(true)"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h16"/></svg>Lainnya</button>
+</nav>
 </body>
 </html>
