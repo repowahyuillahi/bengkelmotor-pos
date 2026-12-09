@@ -8,7 +8,7 @@ Idempotent: reuses the existing D1 database and Pages project when present.
 Account calls use the stored custom.cloudflare credential via surrogate.
 Asset calls use the short-lived Pages upload JWT (never printed).
 """
-import base64, json, mimetypes, os, sys, time, urllib.request, urllib.error, uuid
+import base64, json, mimetypes, os, secrets, sys, time, urllib.request, urllib.error, uuid
 
 sys.path.insert(0, "/opt/muse/skills/custom-connector-setup/bin")
 from dynamic_credentials import add_surrogate_to_request, read_json_response
@@ -86,16 +86,29 @@ elif status != 200:
 print(f"Pages project: {PROJECT} (subdomain {body['result'].get('subdomain')})")
 
 # 4. Bind D1 into production deployment config --------------------------------
+# Kode setup: wajib diisi di layar pembuatan PIN pada instalasi baru.
+# Dibuat sekali, disimpan di setup-code.txt (di luar dist/, tidak ikut
+# terunggah), dan dikirim sebagai env var SETUP_CODE ke Pages.
+SETUP_CODE_FILE = os.path.join(ROOT, "setup-code.txt")
+if os.path.exists(SETUP_CODE_FILE):
+    SETUP_CODE = open(SETUP_CODE_FILE).read().strip()
+else:
+    SETUP_CODE = "".join(secrets.choice("ABCDEFGHJKMNPQRSTUVWXYZ23456789") for _ in range(10))
+    with open(SETUP_CODE_FILE, "w") as f:
+        f.write(SETUP_CODE + "\n")
+    os.chmod(SETUP_CODE_FILE, 0o600)
 status, body = api("PATCH", f"/accounts/{ACCOUNT}/pages/projects/{PROJECT}", {
     "deployment_configs": {
         "production": {
             "d1_databases": {"DB": {"id": DB_ID}},
+            "env_vars": {"SETUP_CODE": {"type": "plain_text", "value": SETUP_CODE}},
             "compatibility_date": "2025-01-01",
         }
     }
 })
 if status != 200: die("bind D1", status, body)
 print("D1 binding set on production config")
+print(f"Kode setup instalasi baru (simpan baik-baik): {SETUP_CODE}")
 
 # 5. Upload assets ---------------------------------------------------------------
 status, body = api("GET", f"/accounts/{ACCOUNT}/pages/projects/{PROJECT}/upload-token")

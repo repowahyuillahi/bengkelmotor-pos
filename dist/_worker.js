@@ -67,10 +67,12 @@ async function adjustStock(env, req, id) {
   const item = await env.DB.prepare("SELECT id, type, stock FROM items WHERE id = ?").bind(id).first();
   if (!item) return fail("Barang tidak ditemukan", 404);
   if (item.type !== "barang") return fail("Jasa tidak memiliki stok");
-  if (item.stock + qty < 0) return fail("Stok tidak boleh minus");
-  await env.DB.prepare("UPDATE items SET stock = stock + ?, updated_at = ? WHERE id = ?")
-    .bind(qty, new Date().toISOString(), id).run();
-  return json({ success: true, stock: item.stock + qty });
+  const r = await env.DB.prepare(
+    "UPDATE items SET stock = stock + ?, updated_at = ? WHERE id = ? AND stock + ? >= 0"
+  ).bind(qty, new Date().toISOString(), id, qty).run();
+  if (!r.meta.changes) return fail("Stok tidak boleh minus");
+  const fresh = await env.DB.prepare("SELECT stock FROM items WHERE id = ?").bind(id).first();
+  return json({ success: true, stock: fresh ? fresh.stock : item.stock + qty });
 }
 
 async function listTransactions(env, url) {
@@ -100,8 +102,13 @@ async function getTransaction(env, id) {
 async function checkout(env, req) {
   const b = await req.json().catch(() => null);
   if (!b || !Array.isArray(b.lines) || b.lines.length === 0) return fail("Keranjang kosong");
-  const lines = b.lines.map(l => ({ item_id: int(l.item_id), qty: Math.max(1, int(l.qty, 1)) })).filter(l => l.item_id > 0);
-  if (lines.length === 0) return fail("Keranjang tidak valid");
+  const rawLines = b.lines.map(l => ({ item_id: int(l.item_id), qty: Math.max(1, int(l.qty, 1)) })).filter(l => l.item_id > 0);
+  if (rawLines.length === 0) return fail("Keranjang tidak valid");
+  // Gabung baris dengan item yang sama lebih dulu: tanpa ini, dua baris
+  // item yang sama masing-masing lolos cek stok dan stok bisa minus.
+  const mergedQty = new Map();
+  for (const l of rawLines) mergedQty.set(l.item_id, (mergedQty.get(l.item_id) || 0) + l.qty);
+  const lines = [...mergedQty.entries()].map(([item_id, qty]) => ({ item_id, qty }));
   const ids = [...new Set(lines.map(l => l.item_id))];
   const placeholders = ids.map(() => "?").join(",");
   const { results: rows } = await env.DB.prepare(
@@ -135,34 +142,66 @@ async function checkout(env, req) {
   ).bind(`INV/${ymd}/%`).first();
   const invoiceNo = `INV/${ymd}/${String((countRow ? countRow.c : 0) + 1).padStart(4, "0")}`;
   const now = new Date().toISOString();
-  const stmts = [];
-  stmts.push(env.DB.prepare(
-    "INSERT INTO transactions (invoice_no, customer_name, plate, customer_phone, subtotal, discount, total, payment_method, amount_paid, change_amount, status, shift_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'selesai', ?, ?)"
-  ).bind(invoiceNo, String(b.customer_name || "").trim(), String(b.plate || "").trim().toUpperCase(), String(b.customer_phone || "").trim(),
-    subtotal, discount, total, method, paid, change, shift.id, now));
-  for (const d of detail) {
-    stmts.push(env.DB.prepare(
-      "INSERT INTO transaction_items (transaction_id, item_id, item_name, item_type, price, qty, line_total) VALUES ((SELECT MAX(id) FROM transactions), ?, ?, ?, ?, ?, ?)"
-    ).bind(d.item.id, d.item.name, d.item.type, d.item.price, d.qty, d.lineTotal));
-    if (d.item.type === "barang") {
-      stmts.push(env.DB.prepare("UPDATE items SET stock = stock - ?, updated_at = ? WHERE id = ?")
-        .bind(d.qty, now, d.item.id));
+  // Kurangi stok lebih dulu dengan UPDATE terjaga (stock >= qty) yang
+  // atomik per baris. Bila satu baris gagal, semua pengurangan yang sudah
+  // terjadi dikembalikan (kompensasi) dan checkout dibatalkan, jadi stok
+  // tidak pernah minus walau ada checkout bersamaan.
+  const decremented = [];
+  async function compensateStock() {
+    for (const c of decremented) {
+      await env.DB.prepare("UPDATE items SET stock = stock + ?, updated_at = ? WHERE id = ?")
+        .bind(c.qty, now, c.id).run();
     }
+    decremented.length = 0;
   }
-  await env.DB.batch(stmts);
+  for (const d of detail) {
+    if (d.item.type !== "barang") continue;
+    const r = await env.DB.prepare(
+      "UPDATE items SET stock = stock - ?, updated_at = ? WHERE id = ? AND stock >= ?"
+    ).bind(d.qty, now, d.item.id, d.qty).run();
+    if (!r.meta.changes) {
+      await compensateStock();
+      const fresh = await env.DB.prepare("SELECT stock FROM items WHERE id = ?").bind(d.item.id).first();
+      return fail(`Stok ${d.item.name} tidak cukup (sisa ${fresh ? fresh.stock : 0})`);
+    }
+    decremented.push({ id: d.item.id, qty: d.qty });
+  }
+  let txId;
+  try {
+    const ins = await env.DB.prepare(
+      "INSERT INTO transactions (invoice_no, customer_name, plate, customer_phone, subtotal, discount, total, payment_method, amount_paid, change_amount, status, shift_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'selesai', ?, ?)"
+    ).bind(invoiceNo, String(b.customer_name || "").trim(), String(b.plate || "").trim().toUpperCase(), String(b.customer_phone || "").trim(),
+      subtotal, discount, total, method, paid, change, shift.id, now).run();
+    txId = ins.meta.last_row_id;
+    const stmts = detail.map(d => env.DB.prepare(
+      "INSERT INTO transaction_items (transaction_id, item_id, item_name, item_type, price, qty, line_total) VALUES (?, ?, ?, ?, ?, ?, ?)"
+    ).bind(txId, d.item.id, d.item.name, d.item.type, d.item.price, d.qty, d.lineTotal));
+    if (stmts.length) await env.DB.batch(stmts);
+  } catch (e) {
+    await compensateStock();
+    throw e;
+  }
   const tx = await env.DB.prepare("SELECT * FROM transactions WHERE invoice_no = ?").bind(invoiceNo).first();
   return json({ success: true, transaction: tx }, 201);
 }
 
 async function cancelTransaction(env, id) {
-  const tx = await env.DB.prepare("SELECT * FROM transactions WHERE id = ?").bind(id).first();
-  if (!tx) return fail("Transaksi tidak ditemukan", 404);
-  if (tx.status === "batal") return fail("Transaksi sudah dibatalkan");
+  // Klaim pembatalan secara atomik: hanya request yang berhasil mengubah
+  // status dari 'selesai' menjadi 'batal' yang boleh memulihkan stok.
+  // Dua permintaan batal bersamaan tidak lagi memulihkan stok dua kali.
+  const claim = await env.DB.prepare(
+    "UPDATE transactions SET status = 'batal' WHERE id = ? AND status = 'selesai'"
+  ).bind(id).run();
+  if (!claim.meta.changes) {
+    const tx = await env.DB.prepare("SELECT id FROM transactions WHERE id = ?").bind(id).first();
+    if (!tx) return fail("Transaksi tidak ditemukan", 404);
+    return fail("Transaksi sudah dibatalkan");
+  }
   const { results } = await env.DB.prepare(
     "SELECT item_id, item_type, qty FROM transaction_items WHERE transaction_id = ?"
   ).bind(id).all();
   const now = new Date().toISOString();
-  const stmts = [env.DB.prepare("UPDATE transactions SET status = 'batal' WHERE id = ?").bind(id)];
+  const stmts = [];
   for (const r of results) {
     if (r.item_type === "barang" && r.item_id) {
       stmts.push(env.DB.prepare("UPDATE items SET stock = stock + ?, updated_at = ? WHERE id = ?")
@@ -472,6 +511,100 @@ async function sha256Hex(text) {
   const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return [...new Uint8Array(buf)].map(x => x.toString(16).padStart(2, "0")).join("");
 }
+function bytesToHex(bytes) {
+  return [...bytes].map(x => x.toString(16).padStart(2, "0")).join("");
+}
+function hexToBytes(hex) {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+  return out;
+}
+function timingSafeEq(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+async function getSetting(env, key) {
+  const row = await env.DB.prepare("SELECT value FROM settings WHERE key = ?").bind(key).first();
+  return row ? row.value : null;
+}
+async function setSetting(env, key, value) {
+  await env.DB.prepare(
+    "INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value"
+  ).bind(key, String(value)).run();
+}
+
+/* PIN v2: PBKDF2-HMAC-SHA256, salt acak per PIN, format
+   "v2$<iterasi>$<salt hex>$<hash hex>". Format lama (sha256 hex polos)
+   tetap diterima saat login lalu otomatis ditingkatkan ke v2. */
+const PIN_KDF_ITERATIONS = 100000;
+async function pbkdf2Hex(pin, saltHex, iterations) {
+  const key = await crypto.subtle.importKey(
+    "raw", new TextEncoder().encode("a3motor-pin:" + pin), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", hash: "SHA-256", salt: hexToBytes(saltHex), iterations }, key, 256);
+  return bytesToHex(new Uint8Array(bits));
+}
+async function hashPinV2(pin) {
+  const saltHex = bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+  const hash = await pbkdf2Hex(pin, saltHex, PIN_KDF_ITERATIONS);
+  return `v2$${PIN_KDF_ITERATIONS}$${saltHex}$${hash}`;
+}
+async function verifyPin(pin, stored) {
+  if (typeof pin !== "string" || !stored) return { ok: false, legacy: false };
+  if (stored.startsWith("v2$")) {
+    const parts = stored.split("$");
+    if (parts.length !== 4) return { ok: false, legacy: false };
+    const iterations = Math.max(1000, Math.min(600000, int(parts[1], PIN_KDF_ITERATIONS)));
+    const calc = await pbkdf2Hex(pin, parts[2], iterations);
+    return { ok: timingSafeEq(calc, parts[3]), legacy: false };
+  }
+  const legacy = await sha256Hex("a3motor-pin:" + pin);
+  return { ok: timingSafeEq(legacy, stored), legacy: true };
+}
+
+/* Kunci tanda tangan sesi: rahasia acak tersimpan di settings, BUKAN
+   hash PIN. Dibuat malas (lazy) saat pertama dibutuhkan. */
+async function getSessionSecret(env) {
+  let secret = await getSetting(env, "session_secret");
+  if (!secret) {
+    secret = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+    await setSetting(env, "session_secret", secret);
+    secret = await getSetting(env, "session_secret");
+  }
+  return secret;
+}
+async function rotateSessionSecret(env) {
+  const secret = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
+  await setSetting(env, "session_secret", secret);
+  return secret;
+}
+
+/* Pembatasan percobaan login: 5x salah -> terkunci 5 menit.
+   Penghitung bersama dipakai juga untuk kode setup. */
+const LOGIN_MAX_FAILS = 5;
+const LOGIN_LOCK_SECONDS = 300;
+async function loginLockRemaining(env) {
+  const until = int(await getSetting(env, "login_locked_until"), 0);
+  return Math.max(0, until - Math.floor(Date.now() / 1000));
+}
+async function noteLoginFailure(env) {
+  const fails = int(await getSetting(env, "login_fails"), 0) + 1;
+  if (fails >= LOGIN_MAX_FAILS) {
+    await setSetting(env, "login_locked_until", Math.floor(Date.now() / 1000) + LOGIN_LOCK_SECONDS);
+    await setSetting(env, "login_fails", 0);
+  } else {
+    await setSetting(env, "login_fails", fails);
+  }
+}
+async function clearLoginFailures(env) {
+  await setSetting(env, "login_fails", 0);
+  await setSetting(env, "login_locked_until", 0);
+}
+function lockFail(remaining) {
+  return fail(`Terlalu banyak percobaan salah. Coba lagi dalam ${Math.ceil(remaining / 60)} menit.`, 429);
+}
 async function hmacHex(keyHex, msg) {
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(keyHex), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -498,13 +631,14 @@ async function isAuthed(env, req) {
   const [expStr, sig] = token.split(".");
   const exp = Number(expStr);
   if (!exp || exp < Math.floor(Date.now() / 1000)) return false;
-  const expected = await hmacHex(pinHash, "a3motor:" + expStr);
-  return sig === expected;
+  const secret = await getSessionSecret(env);
+  const expected = await hmacHex(secret, "a3motor:" + expStr);
+  return typeof sig === "string" && timingSafeEq(sig, expected);
 }
 async function makeSessionCookie(env) {
-  const pinHash = await getPinHash(env);
+  const secret = await getSessionSecret(env);
   const exp = Math.floor(Date.now() / 1000) + SESSION_DAYS * 86400;
-  const sig = await hmacHex(pinHash, "a3motor:" + exp);
+  const sig = await hmacHex(secret, "a3motor:" + exp);
   return `${SESSION_COOKIE}=${exp}.${sig}; Path=/; Max-Age=${SESSION_DAYS * 86400}; HttpOnly; Secure; SameSite=Lax`;
 }
 function clearSessionCookie() {
@@ -513,6 +647,9 @@ function clearSessionCookie() {
 function validPinFormat(pin) {
   return typeof pin === "string" && /^[0-9]{4,8}$/.test(pin);
 }
+function validNewPinFormat(pin) {
+  return typeof pin === "string" && /^[0-9]{6,8}$/.test(pin);
+}
 
 async function handleAuth(env, req, url) {
   const p = url.pathname;
@@ -520,14 +657,22 @@ async function handleAuth(env, req, url) {
   try {
     if (p === "/api/auth/status" && m === "GET") {
       const pinHash = await getPinHash(env);
-      return json({ success: true, pin_set: !!pinHash, authed: pinHash ? await isAuthed(env, req) : false });
+      return json({ success: true, pin_set: !!pinHash, setup_code_required: !!(env.SETUP_CODE && String(env.SETUP_CODE).length), authed: pinHash ? await isAuthed(env, req) : false });
     }
     if (p === "/api/auth/setup" && m === "POST") {
       if (await getPinHash(env)) return fail("PIN sudah dibuat. Masuk dengan PIN yang ada.", 409);
       const b = await req.json().catch(() => null);
-      if (!b || !validPinFormat(b.pin)) return fail("PIN harus 4-8 digit angka");
-      const hash = await sha256Hex("a3motor-pin:" + b.pin);
+      if (env.SETUP_CODE && String(env.SETUP_CODE).length) {
+        const remaining = await loginLockRemaining(env);
+        if (remaining > 0) return lockFail(remaining);
+        const provided = b && typeof b.setup_code === "string" ? b.setup_code : "";
+        const okCode = timingSafeEq(await sha256Hex(provided), await sha256Hex(String(env.SETUP_CODE)));
+        if (!okCode) { await noteLoginFailure(env); return fail("Kode setup salah", 403); }
+      }
+      if (!b || !validNewPinFormat(b.pin)) return fail("PIN harus 6-8 digit angka");
+      const hash = await hashPinV2(b.pin);
       await env.DB.prepare("INSERT INTO settings (key, value) VALUES ('pin_hash', ?)").bind(hash).run();
+      await clearLoginFailures(env);
       const res = json({ success: true });
       res.headers.set("Set-Cookie", await makeSessionCookie(env));
       return res;
@@ -535,9 +680,16 @@ async function handleAuth(env, req, url) {
     if (p === "/api/auth/login" && m === "POST") {
       const pinHash = await getPinHash(env);
       if (!pinHash) return fail("PIN belum dibuat", 409);
+      const remaining = await loginLockRemaining(env);
+      if (remaining > 0) return lockFail(remaining);
       const b = await req.json().catch(() => null);
-      const hash = b && typeof b.pin === "string" ? await sha256Hex("a3motor-pin:" + b.pin) : "";
-      if (hash !== pinHash) return fail("PIN salah", 401);
+      const verdict = b && typeof b.pin === "string" ? await verifyPin(b.pin, pinHash) : { ok: false, legacy: false };
+      if (!verdict.ok) { await noteLoginFailure(env); return fail("PIN salah", 401); }
+      await clearLoginFailures(env);
+      if (verdict.legacy) {
+        const upgraded = await hashPinV2(b.pin);
+        await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'pin_hash'").bind(upgraded).run();
+      }
       const res = json({ success: true });
       res.headers.set("Set-Cookie", await makeSessionCookie(env));
       return res;
@@ -550,12 +702,13 @@ async function handleAuth(env, req, url) {
     if (p === "/api/auth/change" && m === "POST") {
       if (!(await isAuthed(env, req))) return fail("Belum masuk", 401);
       const b = await req.json().catch(() => null);
-      if (!b || !validPinFormat(b.new_pin)) return fail("PIN baru harus 4-8 digit angka");
+      if (!b || !validNewPinFormat(b.new_pin)) return fail("PIN baru harus 6-8 digit angka");
       const pinHash = await getPinHash(env);
-      const oldHash = typeof b.old_pin === "string" ? await sha256Hex("a3motor-pin:" + b.old_pin) : "";
-      if (oldHash !== pinHash) return fail("PIN lama salah", 401);
-      const hash = await sha256Hex("a3motor-pin:" + b.new_pin);
+      const verdict = typeof b.old_pin === "string" ? await verifyPin(b.old_pin, pinHash) : { ok: false, legacy: false };
+      if (!verdict.ok) return fail("PIN lama salah", 401);
+      const hash = await hashPinV2(b.new_pin);
       await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'pin_hash'").bind(hash).run();
+      await rotateSessionSecret(env);
       const res = json({ success: true });
       res.headers.set("Set-Cookie", await makeSessionCookie(env));
       return res;

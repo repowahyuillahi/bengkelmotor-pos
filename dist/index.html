@@ -15,7 +15,7 @@
     --accent:#4FB2FF; --accent-strong:#1B7BD4; --ink:#232838;
     --secondary:#EEF0F3; --destructive:#B91C1C; --destructive-bg:#FDECEC;
     --warning:#92400E; --warning-bg:#FEF3C7; --ok:#15803D; --ok-bg:#DCFCE7;
-    --jasa-bg:#E4E7EE; --jasa-fg:#3D4657; --radius:8px;
+    --jasa-bg:#E4E7EE; --jasa-fg:#3D4657; --radius:8px; --line:#E3E6EC;
     --font-sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
     --font-mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
   }
@@ -656,7 +656,7 @@
     <h3>Ganti PIN</h3>
     <label for="p-old">PIN lama</label>
     <input id="p-old" type="password" inputmode="numeric" autocomplete="off">
-    <label for="p-new">PIN baru (4-8 digit angka)</label>
+    <label for="p-new">PIN baru (6-8 digit angka)</label>
     <input id="p-new" type="password" inputmode="numeric" autocomplete="new-password">
     <div class="actions">
       <button class="btn secondary" onclick="closeModal('modal-pin')">Batal</button>
@@ -722,11 +722,16 @@
     <div id="lock-loading"><p style="margin:16px 0 4px; font-weight:600">Memuat...</p></div>
     <div id="lock-setup" style="display:none">
       <p style="margin:16px 0 4px; font-weight:600">Buat PIN Kasir</p>
-      <p class="muted small">Pertama kali dibuka, buat PIN 4-8 digit angka untuk mengunci kasir ini.</p>
+      <p class="muted small">Pertama kali dibuka, buat PIN 6-8 digit angka untuk mengunci kasir ini.</p>
+      <div id="lock-setup-code" style="display:none">
+        <label for="lock-setup-code-input" style="text-align:left">Kode Setup</label>
+        <input id="lock-setup-code-input" type="text" autocomplete="off" placeholder="Kode dari catatan deploy">
+        <p class="muted small" style="text-align:left">Instalasi ini dilindungi kode setup. Kodenya ada di catatan deploy (edisi Cloudflare) atau file config.php (edisi PHP).</p>
+      </div>
       <label for="lock-pin1" style="text-align:left">PIN baru</label>
-      <input id="lock-pin1" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••">
+      <input id="lock-pin1" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••••">
       <label for="lock-pin2" style="text-align:left">Ulangi PIN</label>
-      <input id="lock-pin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••">
+      <input id="lock-pin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="••••••">
       <button class="btn accent" style="width:100%; margin-top:14px" onclick="setupPin()">Buat PIN &amp; Masuk</button>
     </div>
     <div id="lock-login" style="display:none">
@@ -768,7 +773,9 @@ async function api(path, opts) {
 function showView(name) {
   for (const v of ["dashboard", "kasir", "barang", "jasa", "riwayat", "laporan", "pelanggan", "pengaturan"]) {
     $("view-" + v).classList.toggle("active", v === name);
-    $("nav-" + v).classList.toggle("active", v === name);
+    const nav = $("nav-" + v);
+    nav.classList.toggle("active", v === name);
+    if (v === name) nav.setAttribute("aria-current", "page"); else nav.removeAttribute("aria-current");
   }
   $("page-title").textContent = TITLES[name];
   toggleSidebar(false);
@@ -782,16 +789,43 @@ function toggleSidebar(force) {
   const open = typeof force === "boolean" ? force : !$("sidebar").classList.contains("open");
   $("sidebar").classList.toggle("open", open);
   $("scrim").classList.toggle("show", open);
+  syncSidebarInert();
 }
+/* Di layar sempit sidebar yang tertutup meluncur keluar layar; tanpa
+   inert, fokus keyboard tetap bisa masuk ke menu yang tidak terlihat. */
+function syncSidebarInert() {
+  const sb = $("sidebar");
+  if (!sb) return;
+  if ($("lock-screen").classList.contains("open")) { sb.inert = true; return; }
+  const mobile = window.matchMedia("(max-width: 1023px)").matches;
+  sb.inert = mobile && !sb.classList.contains("open");
+}
+window.addEventListener("resize", syncSidebarInert);
 let confirmResolve = null;
+let lastFocusEl = null;
 function openModal(id) {
+  lastFocusEl = document.activeElement;
   $(id).classList.add("open");
-  const f = $(id).querySelector("input:not([type=hidden]), select");
+  const f = $(id).querySelector("input:not([type=hidden]), select") || $(id).querySelector("button");
   if (f) setTimeout(() => f.focus(), 50);
 }
 function closeModal(id) {
   $(id).classList.remove("open");
   if (id === "modal-confirm" && confirmResolve) { const r = confirmResolve; confirmResolve = null; r(false); }
+  if (lastFocusEl && document.contains(lastFocusEl)) { lastFocusEl.focus(); lastFocusEl = null; }
+}
+/* Kurung fokus Tab di dalam wadah (modal / layar kunci) yang sedang
+   terbuka, agar keyboard tidak lari ke konten di belakangnya. */
+function focusablesIn(container) {
+  return [...container.querySelectorAll('button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])')]
+    .filter(el => !el.disabled && el.offsetParent !== null);
+}
+function trapTab(e, container) {
+  const f = focusablesIn(container);
+  if (!f.length) return;
+  const first = f[0], last = f[f.length - 1];
+  if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+  else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
 }
 function askConfirm(title, msg, yesLabel) {
   $("confirm-title").textContent = title;
@@ -806,6 +840,12 @@ function settleConfirm(v) {
   closeModal("modal-confirm"); r(v);
 }
 document.addEventListener("keydown", e => {
+  if (e.key === "Tab") {
+    if ($("lock-screen").classList.contains("open")) { trapTab(e, $("lock-screen")); return; }
+    const openModals = document.querySelectorAll(".modal-bg.open");
+    if (openModals.length) trapTab(e, openModals[openModals.length - 1]);
+    return;
+  }
   if (e.key !== "Escape") return;
   for (const m of document.querySelectorAll(".modal-bg.open")) closeModal(m.id);
   toggleSidebar(false);
@@ -816,8 +856,8 @@ for (const bg of document.querySelectorAll(".modal-bg")) {
 function stockBadge(it) {
   if (it.type === "jasa") return '<span class="badge jasa">Jasa</span>';
   if (it.stock <= 0) return '<span class="badge habis">Habis</span>';
-  if (it.stock <= 5) return '<span class="badge menipis">Menipis: ' + it.stock + " " + (it.unit || "") + "</span>";
-  return '<span class="badge">Stok ' + it.stock + " " + (it.unit || "") + "</span>";
+  if (it.stock <= 5) return '<span class="badge menipis">Menipis: ' + it.stock + " " + escapeHtml(it.unit || "") + "</span>";
+  return '<span class="badge">Stok ' + it.stock + " " + escapeHtml(it.unit || "") + "</span>";
 }
 function fmtTime(iso) {
   return new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
@@ -1043,10 +1083,19 @@ function showLock(mode) {
   $("lock-setup").style.display = mode === "setup" ? "block" : "none";
   $("lock-login").style.display = mode === "login" ? "block" : "none";
   $("lock-err").textContent = "";
+  const main = document.querySelector("main.content");
+  if (main) main.inert = true;
+  syncSidebarInert();
   const inp = mode === "setup" ? $("lock-pin1") : $("lock-pin");
   setTimeout(() => inp.focus(), 50);
 }
-function hideLock() { document.body.classList.remove("booting"); $("lock-screen").classList.remove("open"); }
+function hideLock() {
+  document.body.classList.remove("booting");
+  $("lock-screen").classList.remove("open");
+  const main = document.querySelector("main.content");
+  if (main) main.inert = false;
+  syncSidebarInert();
+}
 async function authPost(path, body) {
   const res = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
@@ -1055,9 +1104,10 @@ async function authPost(path, body) {
 }
 async function setupPin() {
   const p1 = $("lock-pin1").value, p2 = $("lock-pin2").value;
-  if (!/^[0-9]{4,8}$/.test(p1)) { $("lock-err").textContent = "PIN harus 4-8 digit angka"; return; }
+  if (!/^[0-9]{6,8}$/.test(p1)) { $("lock-err").textContent = "PIN harus 6-8 digit angka"; return; }
   if (p1 !== p2) { $("lock-err").textContent = "PIN kedua tidak sama"; return; }
-  try { await authPost("/api/auth/setup", { pin: p1 }); hideLock(); startApp(); toast("PIN tersimpan. Kasir terbuka."); }
+  const codeEl = $("lock-setup-code-input");
+  try { await authPost("/api/auth/setup", { pin: p1, setup_code: codeEl ? codeEl.value.trim() : "" }); hideLock(); startApp(); toast("PIN tersimpan. Kasir terbuka."); }
   catch (e) { $("lock-err").textContent = e.message; }
 }
 async function loginPin() {
@@ -1913,11 +1963,13 @@ async function cancelTx() {
 
 async function boot() {
   renderCart();
+  syncSidebarInert();
   loadStoreProfile();
   $("top-date").textContent = new Intl.DateTimeFormat("id-ID", { timeZone: "Asia/Jakarta", weekday: "long", day: "numeric", month: "long", year: "numeric" }).format(new Date());
   try {
     const res = await fetch("/api/auth/status");
     const d = await res.json();
+    if (d.setup_code_required) $("lock-setup-code").style.display = "block";
     if (!d.pin_set) showLock("setup");
     else if (!d.authed) showLock("login");
     else { hideLock(); startApp(); }
