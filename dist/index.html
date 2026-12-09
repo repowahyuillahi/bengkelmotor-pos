@@ -70,16 +70,16 @@
   /* ---------- Components (shadcn) ---------- */
   .card{background:var(--card); border:1px solid var(--border); border-radius:var(--radius); padding:16px}
   .btn{display:inline-flex; align-items:center; justify-content:center; gap:6px; border:1px solid transparent; border-radius:7px;
-    padding:8px 14px; min-height:40px; font-size:14px; font-weight:500; background:var(--ink); color:#FAFAFA}
+    padding:8px 14px; min-height:44px; font-size:14px; font-weight:500; background:var(--ink); color:#FAFAFA}
   .btn:hover{background:#313950}
   .btn.secondary{background:var(--secondary); color:var(--fg); border-color:var(--border)}
   .btn.secondary:hover{background:#E2E5EA}
   .btn.destructive{background:var(--destructive); color:#fff}
   .btn.accent{background:var(--accent); color:var(--ink); font-weight:700}
   .btn.accent:hover{background:#2E9BF0}
-  .btn.sm{padding:4px 10px; min-height:36px; font-size:13px}
+  .btn.sm{padding:6px 12px; min-height:44px; font-size:13px}
   .btn:disabled{opacity:.45}
-  input,select,textarea{width:100%; border:1px solid var(--border); border-radius:6px; padding:8px 10px; min-height:40px; font-size:14px; background:var(--card); color:var(--fg)}
+  input,select,textarea{width:100%; border:1px solid var(--border); border-radius:6px; padding:8px 10px; min-height:44px; font-size:14px; background:var(--card); color:var(--fg)}
   input:focus,select:focus{outline:2px solid var(--accent-strong); outline-offset:0; border-color:var(--accent-strong)}
   label{font-size:13px; font-weight:500; display:block; margin:10px 0 4px}
   .grid-kasir{display:grid; grid-template-columns:1fr 380px; gap:16px; align-items:start}
@@ -122,7 +122,7 @@
   th{font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.4px}
   .cart-line{display:flex; justify-content:space-between; gap:8px; padding:9px 0; border-bottom:1px solid var(--border)}
   .qty-ctrl{display:inline-flex; align-items:center; gap:6px}
-  .qty-ctrl button{width:40px; height:40px; border-radius:6px; border:1px solid var(--border); background:var(--secondary); font-size:17px; line-height:1}
+  .qty-ctrl button{width:44px; height:44px; border-radius:6px; border:1px solid var(--border); background:var(--secondary); font-size:17px; line-height:1}
   .row{display:flex; justify-content:space-between; margin:6px 0}
   .row.total{font-size:17px; font-weight:700; border-top:1px solid var(--border); padding-top:10px; margin-top:10px}
   .muted{color:var(--muted)} .small{font-size:12px}
@@ -143,7 +143,7 @@
   .modal-bg{position:fixed; inset:0; background:rgba(20,24,32,.5); display:none; align-items:flex-start; justify-content:center; padding:24px 12px; overflow:auto; z-index:70}
   .modal-bg.open{display:flex}
   .modal{background:var(--card); border-radius:10px; padding:20px; width:100%; max-width:480px; position:relative}
-  .modal-x{position:absolute; top:8px; right:8px; width:36px; height:36px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:var(--muted)}
+  .modal-x{position:absolute; top:8px; right:8px; width:44px; height:44px; display:inline-flex; align-items:center; justify-content:center; border:0; border-radius:7px; background:transparent; color:var(--muted)}
   .modal-x:hover{background:var(--secondary); color:var(--fg)}
   .modal h3{font-size:16px; margin-bottom:6px}
   .modal .actions{display:flex; gap:8px; justify-content:flex-end; margin-top:16px; flex-wrap:wrap}
@@ -320,11 +320,11 @@
         <h2 style="font-size:15px; margin-bottom:8px">Keranjang</h2>
         <div id="cart-lines"><p class="muted">Belum ada item. Ketuk barang/jasa di sebelah kiri.</p></div>
         <label for="f-customer">Nama pelanggan</label>
-        <input id="f-customer" placeholder="Nama pelanggan (opsional)">
+        <input id="f-customer" maxlength="255" placeholder="Nama pelanggan (opsional)">
         <label for="f-plate">Plat kendaraan</label>
-        <input id="f-plate" placeholder="BA 1234 XX (opsional)" style="text-transform:uppercase">
+        <input id="f-plate" maxlength="60" placeholder="BA 1234 XX (opsional)" style="text-transform:uppercase">
         <label for="f-phone">No HP / WhatsApp</label>
-        <input id="f-phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="08xx-xxxx-xxxx (opsional)">
+        <input id="f-phone" type="tel" inputmode="tel" autocomplete="tel" maxlength="60" placeholder="08xx-xxxx-xxxx (opsional)">
         <label for="f-discount">Diskon (Rp)</label>
         <input id="f-discount" type="number" min="0" value="0" oninput="renderCart()">
         <label for="f-method">Metode pembayaran</label>
@@ -575,6 +575,11 @@
       </div>
       <p class="muted small" style="margin-top:12px">Cara mengambil koordinat: buka Google Maps, tekan lama titik tokomu sampai pin muncul; angka yang tampil (mis. -0.9504468, 100.4300209) adalah koordinatnya. Angka pertama latitude, angka kedua longitude.</p>
     </div>
+    <div class="card" style="max-width:640px; margin-top:16px">
+      <h3 style="margin:0 0 6px">Aktivitas Terakhir</h3>
+      <p class="muted" style="margin:0 0 10px">Catatan aksi penting di kasir: buka dan tutup shift, pembatalan transaksi, checkout dengan diskon, penyesuaian stok, hapus item, dan ganti PIN.</p>
+      <div id="audit-list"><p class="muted">Memuat...</p></div>
+    </div>
   </section>
     </main>
   </div>
@@ -586,14 +591,14 @@
     <button class="modal-x" onclick="closeModal('modal-item')" aria-label="Tutup dialog"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg></button>
     <h3 id="item-form-title">Tambah Item</h3>
     <input type="hidden" id="i-id">
-    <label for="i-name">Nama</label><input id="i-name" placeholder="mis. Oli Mesin 1L / Servis CVT">
+    <label for="i-name">Nama</label><input id="i-name" maxlength="255" placeholder="mis. Oli Mesin 1L / Servis CVT">
     <label for="i-type">Jenis</label>
     <select id="i-type" onchange="onItemType()"><option value="barang">Barang</option><option value="jasa">Jasa</option></select>
-    <label for="i-sku">SKU / Kode (opsional)</label><input id="i-sku">
+    <label for="i-sku">SKU / Kode (opsional)</label><input id="i-sku" maxlength="255">
     <label for="i-price">Harga jual (Rp)</label><input id="i-price" type="number" min="0">
     <label for="i-cost">Harga modal (Rp)</label><input id="i-cost" type="number" min="0">
-    <label for="i-unit">Satuan</label><input id="i-unit" placeholder="pcs / botol / paket">
-    <div id="i-stock-row"><label for="i-stock">Stok awal</label><input id="i-stock" type="number" min="0" value="0"></div>
+    <label for="i-unit">Satuan</label><input id="i-unit" maxlength="50" placeholder="pcs / botol / paket">
+    <div id="i-stock-row"><label for="i-stock" id="i-stock-label">Stok awal</label><input id="i-stock" type="number" min="0" step="1" value="0"></div>
     <div class="actions">
       <button class="btn secondary" onclick="closeModal('modal-item')">Batal</button>
       <button class="btn" onclick="saveItem()">Simpan</button>
@@ -658,6 +663,8 @@
     <input id="p-old" type="password" inputmode="numeric" autocomplete="off">
     <label for="p-new">PIN baru (6-8 digit angka)</label>
     <input id="p-new" type="password" inputmode="numeric" autocomplete="new-password">
+    <label for="p-new2">Ulangi PIN baru</label>
+    <input id="p-new2" type="password" inputmode="numeric" autocomplete="new-password">
     <div class="actions">
       <button class="btn secondary" onclick="closeModal('modal-pin')">Batal</button>
       <button class="btn" onclick="changePin()">Simpan PIN Baru</button>
@@ -691,7 +698,7 @@
       <input id="sc-closing" type="number" min="0" oninput="renderShiftDiff()">
       <div class="row"><span class="muted">Selisih</span><span class="num" id="sc-diff">Rp0</span></div>
       <label for="sc-note">Catatan (opsional)</label>
-      <input id="sc-note" placeholder="mis. setor ke brankas">
+      <input id="sc-note" maxlength="500" placeholder="mis. setor ke brankas">
       <div class="actions">
         <button class="btn secondary" onclick="closeModal('modal-shift-close')">Batal</button>
         <button class="btn destructive" onclick="doCloseShift()">Tutup Shift</button>
@@ -766,9 +773,21 @@ function stateBox(el, kind, html) {
 async function api(path, opts) {
   const res = await fetch(path, opts);
   const data = await res.json().catch(() => ({}));
-  if (res.status === 401 && !path.startsWith("/api/auth/")) { showLock("login"); }
-  if (!res.ok || data.success === false) throw new Error(data.error || ("Gagal (" + res.status + ")"));
+  if (res.status === 401 && !path.startsWith("/api/auth/")) { clearSensitiveDom(); showLock("login"); }
+  if (!res.ok || data.success === false) {
+    const err = new Error(data.error || ("Gagal (" + res.status + ")"));
+    err.unauthorized = res.status === 401;
+    throw err;
+  }
   return data;
+}
+function clearSensitiveDom() {
+  // Saat sesi berakhir / aplikasi dikunci, data yang sudah ter-render
+  // dibersihkan agar tidak tertinggal terbaca di balik layar kunci.
+  try { CART.clear(); } catch (e) {}
+  for (const id of ["kasir-items", "cart-lines", "riwayat-body", "cust-rows", "dash-top"]) {
+    const el = $(id); if (el) el.innerHTML = "";
+  }
 }
 function showView(name) {
   for (const v of ["dashboard", "kasir", "barang", "jasa", "riwayat", "laporan", "pelanggan", "pengaturan"]) {
@@ -783,7 +802,7 @@ function showView(name) {
   if (name === "riwayat") loadSummary();
   if (name === "laporan") { if ($("rep-from").value) loadReport(); else setPeriod("today"); }
   if (name === "pelanggan") loadCustomers();
-  if (name === "pengaturan") { $("set-name").value = STORE.name; $("set-address").value = STORE.address; $("set-phone").value = STORE.phone; $("theme-accent").value = THEME.accent; $("theme-sidebar").value = THEME.sidebar; $("set-lat").value = MAPLOC.lat; $("set-lng").value = MAPLOC.lng; renderPresets(); renderMapFacade(); pendingLogo = null; $("btn-save-logo").style.display = "none"; applyLogo(); }
+  if (name === "pengaturan") { $("set-name").value = STORE.name; $("set-address").value = STORE.address; $("set-phone").value = STORE.phone; $("theme-accent").value = THEME.accent; $("theme-sidebar").value = THEME.sidebar; $("set-lat").value = MAPLOC.lat; $("set-lng").value = MAPLOC.lng; renderPresets(); renderMapFacade(); pendingLogo = null; $("btn-save-logo").style.display = "none"; applyLogo(); loadAudit(); }
 }
 function toggleSidebar(force) {
   const open = typeof force === "boolean" ? force : !$("sidebar").classList.contains("open");
@@ -1077,12 +1096,18 @@ async function saveLocation() {
 
 /* ---------- PIN ---------- */
 function showLock(mode) {
+  const wasOpen = $("lock-screen").classList.contains("open");
   document.body.classList.remove("booting");
+  // Modal yang masih terbuka ditutup dulu: tidak boleh ada dialog
+  // yang tertinggal melayang di atas layar kunci.
+  document.querySelectorAll(".modal-bg.open").forEach(m => m.classList.remove("open"));
   $("lock-screen").classList.add("open");
   $("lock-loading").style.display = "none";
   $("lock-setup").style.display = mode === "setup" ? "block" : "none";
   $("lock-login").style.display = mode === "login" ? "block" : "none";
-  $("lock-err").textContent = "";
+  // Pesan error yang sedang tampil (mis. PIN salah) tidak ditimpa
+  // oleh pemanggilan ulang showLock.
+  if (!wasOpen) $("lock-err").textContent = "";
   const main = document.querySelector("main.content");
   if (main) main.inert = true;
   syncSidebarInert();
@@ -1116,16 +1141,40 @@ async function loginPin() {
 }
 async function lockNow() {
   try { await fetch("/api/auth/logout", { method: "POST" }); } catch (e) {}
+  clearSensitiveDom();
   showLock("login");
 }
 async function changePin() {
+  const p1 = $("p-new").value, p2 = $("p-new2").value;
+  if (!/^\d{6,8}$/.test(p1)) { toast("PIN baru harus 6-8 digit angka", true); return; }
+  if (p1 !== p2) { toast("Ulangi PIN baru tidak sama", true); return; }
   try {
-    await authPost("/api/auth/change", { old_pin: $("p-old").value, new_pin: $("p-new").value });
-    $("p-old").value = ""; $("p-new").value = "";
+    await authPost("/api/auth/change", { old_pin: $("p-old").value, new_pin: p1 });
+    $("p-old").value = ""; $("p-new").value = ""; $("p-new2").value = "";
     closeModal("modal-pin"); toast("PIN berhasil diganti");
   } catch (e) { toast(e.message, true); }
 }
 async function startApp() { await loadItems(); loadSummary(); loadShift(); showView("dashboard"); }
+
+/* ---------- LOG AKTIVITAS ---------- */
+const AUDIT_LABELS = {
+  shift_buka: "Shift dibuka", shift_tutup: "Shift ditutup",
+  transaksi_batal: "Transaksi dibatalkan", checkout_diskon: "Checkout dengan diskon",
+  stok_sesuai: "Stok disesuaikan", item_hapus: "Item dihapus", pin_ganti: "PIN diganti"
+};
+async function loadAudit() {
+  const box = $("audit-list");
+  if (!box) return;
+  try {
+    const d = await api("/api/audit");
+    const rows = d.audit || [];
+    box.innerHTML = rows.length ? rows.map(a =>
+      `<div class="row" style="padding:7px 0; border-bottom:1px solid var(--line)"><span><strong>${escapeHtml(AUDIT_LABELS[a.action] || a.action)}</strong>${a.detail ? ` <span class="muted">${escapeHtml(a.detail)}</span>` : ""}</span><span class="muted" style="white-space:nowrap">${fmtTime(a.at)}</span></div>`
+    ).join("") : '<p class="muted">Belum ada aktivitas tercatat.</p>';
+  } catch (e) {
+    if (!e.unauthorized) box.innerHTML = '<p class="muted">Gagal memuat aktivitas.</p>';
+  }
+}
 
 /* ---------- KASIR ---------- */
 function renderKasirItems() {
@@ -1226,7 +1275,7 @@ async function checkout() {
     CART.clear();
     $("f-customer").value = ""; $("f-plate").value = ""; $("f-phone").value = ""; $("f-discount").value = 0; $("f-paid").value = "";
     renderCart();
-    await loadItems(); loadSummary();
+    await loadItems(); loadSummary(); loadShift();
     toast("Transaksi tersimpan: " + d.transaction.invoice_no);
     showReceipt(d.transaction.id);
   } catch (e) { toast(e.message, true); }
@@ -1288,6 +1337,10 @@ function openItemForm(id, presetType) {
   $("i-cost").value = it ? it.cost : "";
   $("i-unit").value = it ? (it.unit || "") : "";
   $("i-stock").value = it ? it.stock : 0;
+  // Saat edit, stok tidak diubah dari form ini (stok bisa berubah oleh
+  // transaksi setelah form dibuka); stok diatur lewat tombol Stok.
+  $("i-stock").disabled = !!it;
+  $("i-stock-label").textContent = it ? "Stok (diatur lewat tombol Stok)" : "Stok awal";
   onItemType();
   openModal("modal-item");
 }
@@ -1296,9 +1349,13 @@ async function saveItem() {
   const body = {
     name: $("i-name").value, type: $("i-type").value, sku: $("i-sku").value,
     price: Number($("i-price").value) || 0, cost: Number($("i-cost").value) || 0,
-    unit: $("i-unit").value, stock: Number($("i-stock").value) || 0
+    unit: $("i-unit").value
   };
+  if (!id) body.stock = Number($("i-stock").value) || 0;
   if (!body.name.trim()) { toast("Nama wajib diisi", true); return; }
+  if (body.price < 0 || body.cost < 0 || (body.stock !== undefined && (!Number.isInteger(body.stock) || body.stock < 0))) {
+    toast("Harga, modal, dan stok tidak boleh negatif", true); return;
+  }
   try {
     await api(id ? "/api/items/" + id : "/api/items", {
       method: id ? "PUT" : "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body)
@@ -1321,6 +1378,7 @@ function openStock(id) {
 }
 async function saveStock() {
   const id = $("s-id").value, qty = Number($("s-qty").value) || 0;
+  if (!Number.isInteger(qty) || qty === 0) { toast("Jumlah penyesuaian harus bilangan bulat dan tidak boleh nol", true); return; }
   try {
     await api("/api/items/" + id + "/stock", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ qty }) });
     closeModal("modal-stock"); await loadItems(); toast("Stok diperbarui");
@@ -1334,14 +1392,17 @@ async function loadSummary() {
     $("stat-revenue").textContent = rp(d.revenue);
     $("stat-count").textContent = d.count;
     $("top-revenue").textContent = rp(d.revenue);
-  } catch (e) { /* senyap, status kunci ditangani api() */ }
+  } catch (e) { if (!e.unauthorized) toast("Ringkasan gagal dimuat. Periksa koneksi.", true); }
   renderRiwayat();
 }
+let riwayatSeq = 0;
 async function renderRiwayat() {
+  const seq = ++riwayatSeq;
   const q = encodeURIComponent($("riwayat-search").value || "");
   stateBox($("riwayat-state"), "info", "Memuat transaksi...");
   try {
     const d = await api("/api/transactions" + (q ? "?q=" + q : ""));
+    if (seq !== riwayatSeq) return;
     stateBox($("riwayat-state"), d.transactions.length ? null : "info",
       "Belum ada transaksi.");
     $("riwayat-body").innerHTML = d.transactions.map(tx => `<tr>
@@ -1354,6 +1415,7 @@ async function renderRiwayat() {
       <td style="text-align:right"><button class="btn secondary sm" onclick="showReceipt(${tx.id})">Nota</button></td>
     </tr>`).join("");
   } catch (e) {
+    if (seq !== riwayatSeq) return;
     stateBox($("riwayat-state"), "err", "Riwayat gagal dimuat. Periksa koneksi lalu coba lagi.");
   }
 }
@@ -1363,7 +1425,9 @@ async function loadShift() {
   try {
     SHIFT = await api("/api/shift");
     renderShift();
-  } catch (e) { /* status kunci ditangani api() */ }
+  } catch (e) {
+    if (!e.unauthorized) stateBox($("kasir-shift-banner"), "err", "Status shift gagal dimuat. Periksa koneksi lalu muat ulang halaman.");
+  }
 }
 function renderShift() {
   const st = $("shift-status"), btn = $("shift-btn"), banner = $("kasir-shift-banner");
@@ -1488,14 +1552,16 @@ function renderCustomers() {
       <td class="num">${c.visits} kali</td>
       <td class="num">${rp(c.total_spent)}</td>
       <td>${fmtTime(c.last_visit)}</td>
-      <td style="text-align:right"><button class="btn secondary sm" onclick="openCustomer('${encodeURIComponent(c.key)}')">Riwayat</button></td>
+      <td style="text-align:right"><button class="btn secondary sm cust-open" data-key="${escapeHtml(c.key)}">Riwayat</button></td>
     </tr>`).join("");
+  // Kunci pelanggan dibawa lewat data-key (bukan string JS inline),
+  // jadi nama/plat aneh tidak bisa menyuntikkan skrip.
+  document.querySelectorAll(".cust-open").forEach(b => b.addEventListener("click", () => openCustomer(b.dataset.key)));
   $("cust-state").innerHTML = CUSTOMERS.length === 0
     ? '<div class="state-box"><p>Belum ada pelanggan terdata. Daftar terbentuk otomatis dari nama, plat, atau nomor WA yang diisi saat transaksi di kasir.</p></div>'
     : rows.length === 0 ? '<div class="state-box"><p>Tidak ada pelanggan yang cocok dengan pencarian.</p></div>' : "";
 }
-async function openCustomer(encKey) {
-  const key = decodeURIComponent(encKey);
+async function openCustomer(key) {
   const c = CUSTOMERS.find(x => x.key === key);
   $("cust-title").textContent = c ? (c.name || "Tanpa nama") : "Pelanggan";
   $("cust-sub").textContent = c ? [(c.plates && c.plates.length ? "Plat " + c.plates.join(", ") : (c.plate ? "Plat " + c.plate : "Tanpa plat")), c.visits + " kunjungan selesai", "total belanja " + rp(c.total_spent), "pertama datang " + fmtTime(c.first_visit)].join(" · ") : "";
@@ -1548,12 +1614,15 @@ function applyCustomPeriod() {
   for (const b of document.querySelectorAll("[data-period]")) b.classList.remove("period-on");
   loadReport();
 }
+let reportSeq = 0;
 async function loadReport() {
+  const seq = ++reportSeq;
   const from = $("rep-from").value || wibToday();
   const to = $("rep-to").value || wibToday();
   stateBox($("laporan-state"), "info", "Memuat laporan...");
   try {
     const d = await api("/api/report?from=" + encodeURIComponent(from) + "&to=" + encodeURIComponent(to));
+    if (seq !== reportSeq) return;
     REPORT = d;
     stateBox($("laporan-state"), d.transactions.length ? null : "info",
       d.transactions.length ? null : "Belum ada transaksi pada periode ini.");
@@ -1702,7 +1771,9 @@ function renderDashBottom(r) {
       "</tbody></table>"
     : '<p class="muted">Belum ada data.</p>';
 }
+let dashSeq = 0;
 async function loadDashboard() {
+  const seq = ++dashSeq;
   stateBox($("dashboard-state"), "info", "Memuat dashboard...");
   try {
     const today = wibToday();
@@ -1716,6 +1787,7 @@ async function loadDashboard() {
       reportRange(shiftDays(today, -29), today),
       reportRange(monthRange(today, -5).from, today)
     ]);
+    if (seq !== dashSeq) return;
     stateBox($("dashboard-state"), null);
     $("dash-rev-today").textContent = rp(rToday.revenue);
     $("dash-rev-today-growth").innerHTML = growthBadge(rToday.revenue, rYest.revenue);
@@ -1745,6 +1817,7 @@ async function loadDashboard() {
     renderDash6(r6, today);
     renderDashBottom(rMonth);
   } catch (e) {
+    if (seq !== dashSeq) return;
     stateBox($("dashboard-state"), "err", 'Dashboard gagal dimuat. <button class="btn secondary sm" onclick="loadDashboard()">Coba lagi</button>');
   }
 }
@@ -1835,8 +1908,9 @@ function buildXlsx(d) {
     { name: "xl/worksheets/sheet2.xml", data: xSheet(transaksi, [22, 24, 22, 13, 16, 11, 10, 15]) },
   ]);
 }
-function downloadExcel() {
-  if (!REPORT) { toast("Tunggu laporan selesai dimuat", true); return; }
+async function downloadExcel() {
+  await loadReport();
+  if (!REPORT) { toast("Laporan gagal dimuat, ekspor dibatalkan", true); return; }
   saveBlob(buildXlsx(REPORT), "laporan-a3motor-" + REPORT.from + "-sd-" + REPORT.to + ".xlsx");
   toast("File Excel diunduh");
 }
@@ -1914,8 +1988,9 @@ function buildPdf(d) {
   out += `trailer\n<< /Size ${total + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
   return new Blob([out], { type: "application/pdf" });
 }
-function downloadPdf() {
-  if (!REPORT) { toast("Tunggu laporan selesai dimuat", true); return; }
+async function downloadPdf() {
+  await loadReport();
+  if (!REPORT) { toast("Laporan gagal dimuat, ekspor dibatalkan", true); return; }
   saveBlob(buildPdf(REPORT), "laporan-a3motor-" + REPORT.from + "-sd-" + REPORT.to + ".pdf");
   toast("File PDF diunduh");
 }
@@ -1949,7 +2024,7 @@ async function showReceipt(id) {
     $("receipt-body").textContent = txt;
     $("btn-cancel-tx").style.display = tx.status === "batal" ? "none" : "inline-flex";
     openModal("modal-receipt");
-  } catch (e) { toast(e.message, true); }
+  } catch (e) { if (seq === reportSeq) toast(e.message, true); }
 }
 async function cancelTx() {
   if (!currentTxId) return;
@@ -1957,7 +2032,7 @@ async function cancelTx() {
   try {
     await api("/api/transactions/" + currentTxId + "/cancel", { method: "POST" });
     closeModal("modal-receipt");
-    await loadItems(); loadSummary(); toast("Transaksi dibatalkan, stok dikembalikan");
+    await loadItems(); loadSummary(); loadShift(); toast("Transaksi dibatalkan, stok dikembalikan");
   } catch (e) { toast(e.message, true); }
 }
 

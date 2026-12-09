@@ -43,20 +43,35 @@ async function createItem(env, req) {
 async function updateItem(env, req, id) {
   const b = await req.json().catch(() => null);
   if (!b || !String(b.name || "").trim()) return fail("Nama wajib diisi");
+  const existing = await env.DB.prepare("SELECT * FROM items WHERE id = ?").bind(id).first();
+  if (!existing) return fail("Barang tidak ditemukan", 404);
   const type = b.type === "jasa" ? "jasa" : "barang";
+  // Stok hanya diubah bila pengirim memang mengirim nilai stok. Form
+  // edit tidak lagi mengirim stok (diatur lewat penyesuaian stok), agar
+  // stok lama dari form tidak menimpa perubahan stok yang lebih baru.
+  const hasStock = b.stock !== undefined && b.stock !== null && b.stock !== "";
   await env.DB.prepare(
     "UPDATE items SET name = ?, type = ?, sku = ?, price = ?, cost = ?, unit = ?, stock = ?, updated_at = ? WHERE id = ?"
   ).bind(
     String(b.name).trim(), type, String(b.sku || "").trim(),
     Math.max(0, int(b.price)), Math.max(0, int(b.cost)),
     String(b.unit || "pcs").trim() || "pcs",
-    type === "jasa" ? 0 : Math.max(0, int(b.stock)), new Date().toISOString(), id
+    type === "jasa" ? 0 : (hasStock ? Math.max(0, int(b.stock)) : existing.stock),
+    new Date().toISOString(), id
   ).run();
   return json({ success: true });
 }
 
 async function deleteItem(env, id) {
+  const used = await env.DB.prepare(
+    "SELECT COUNT(*) AS c FROM transaction_items WHERE item_id = ?"
+  ).bind(id).first();
+  if (used && used.c > 0) {
+    return fail("Item ini sudah pernah dipakai transaksi dan tidak bisa dihapus. Kosongkan stoknya saja agar tidak terjual lagi.");
+  }
+  const item = await env.DB.prepare("SELECT name FROM items WHERE id = ?").bind(id).first();
   await env.DB.prepare("DELETE FROM items WHERE id = ?").bind(id).run();
+  if (item) await logAudit(env, "item_hapus", item.name);
   return json({ success: true });
 }
 
@@ -72,6 +87,7 @@ async function adjustStock(env, req, id) {
   ).bind(qty, new Date().toISOString(), id, qty).run();
   if (!r.meta.changes) return fail("Stok tidak boleh minus");
   const fresh = await env.DB.prepare("SELECT stock FROM items WHERE id = ?").bind(id).first();
+  await logAudit(env, "stok_sesuai", `${item.name} ${qty > 0 ? "+" : ""}${qty} menjadi ${fresh ? fresh.stock : "?"}`);
   return json({ success: true, stock: fresh ? fresh.stock : item.stock + qty });
 }
 
@@ -112,7 +128,7 @@ async function checkout(env, req) {
   const ids = [...new Set(lines.map(l => l.item_id))];
   const placeholders = ids.map(() => "?").join(",");
   const { results: rows } = await env.DB.prepare(
-    `SELECT id, name, type, price, stock FROM items WHERE id IN (${placeholders})`
+    `SELECT id, name, type, price, cost, stock FROM items WHERE id IN (${placeholders})`
   ).bind(...ids).all();
   const byId = new Map(rows.map(r => [r.id, r]));
   let subtotal = 0;
@@ -137,10 +153,15 @@ async function checkout(env, req) {
   const change = paid - total;
   const today = wibDateString();
   const ymd = today.replaceAll("-", "");
-  const countRow = await env.DB.prepare(
-    "SELECT COUNT(*) AS c FROM transactions WHERE invoice_no LIKE ?"
-  ).bind(`INV/${ymd}/%`).first();
-  const invoiceNo = `INV/${ymd}/${String((countRow ? countRow.c : 0) + 1).padStart(4, "0")}`;
+  // Nomor invoice dari penghitung atomik per hari di settings (bukan
+  // COUNT(*)+1): dua checkout bersamaan tidak lagi bertabrakan, dan
+  // nomor tidak terpakai ulang walau ada transaksi yang dihapus.
+  // Nomor yang terlanjur diambil tapi checkout-nya gagal akan kosong
+  // (loncat), itu wajar dan aman.
+  const counterRow = await env.DB.prepare(
+    "INSERT INTO settings (key, value) VALUES (?, '1') ON CONFLICT(key) DO UPDATE SET value = CAST(value AS INTEGER) + 1 RETURNING value"
+  ).bind("inv_counter_" + ymd).first();
+  const invoiceNo = `INV/${ymd}/${String(counterRow ? int(counterRow.value) : 1).padStart(4, "0")}`;
   const now = new Date().toISOString();
   // Kurangi stok lebih dulu dengan UPDATE terjaga (stock >= qty) yang
   // atomik per baris. Bila satu baris gagal, semua pengurangan yang sudah
@@ -174,29 +195,28 @@ async function checkout(env, req) {
       subtotal, discount, total, method, paid, change, shift.id, now).run();
     txId = ins.meta.last_row_id;
     const stmts = detail.map(d => env.DB.prepare(
-      "INSERT INTO transaction_items (transaction_id, item_id, item_name, item_type, price, qty, line_total) VALUES (?, ?, ?, ?, ?, ?, ?)"
-    ).bind(txId, d.item.id, d.item.name, d.item.type, d.item.price, d.qty, d.lineTotal));
+      "INSERT INTO transaction_items (transaction_id, item_id, item_name, item_type, price, cost, qty, line_total) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    ).bind(txId, d.item.id, d.item.name, d.item.type, d.item.price, int(d.item.cost), d.qty, d.lineTotal));
     if (stmts.length) await env.DB.batch(stmts);
   } catch (e) {
     await compensateStock();
     throw e;
   }
+  if (discount > 0) await logAudit(env, "checkout_diskon", `${invoiceNo} diskon Rp${discount}`);
   const tx = await env.DB.prepare("SELECT * FROM transactions WHERE invoice_no = ?").bind(invoiceNo).first();
   return json({ success: true, transaction: tx }, 201);
 }
 
 async function cancelTransaction(env, id) {
+  const tx = await env.DB.prepare("SELECT * FROM transactions WHERE id = ?").bind(id).first();
+  if (!tx) return fail("Transaksi tidak ditemukan", 404);
   // Klaim pembatalan secara atomik: hanya request yang berhasil mengubah
   // status dari 'selesai' menjadi 'batal' yang boleh memulihkan stok.
   // Dua permintaan batal bersamaan tidak lagi memulihkan stok dua kali.
   const claim = await env.DB.prepare(
     "UPDATE transactions SET status = 'batal' WHERE id = ? AND status = 'selesai'"
   ).bind(id).run();
-  if (!claim.meta.changes) {
-    const tx = await env.DB.prepare("SELECT id FROM transactions WHERE id = ?").bind(id).first();
-    if (!tx) return fail("Transaksi tidak ditemukan", 404);
-    return fail("Transaksi sudah dibatalkan");
-  }
+  if (!claim.meta.changes) return fail("Transaksi sudah dibatalkan");
   const { results } = await env.DB.prepare(
     "SELECT item_id, item_type, qty FROM transaction_items WHERE transaction_id = ?"
   ).bind(id).all();
@@ -208,7 +228,19 @@ async function cancelTransaction(env, id) {
         .bind(r.qty, now, r.item_id));
     }
   }
-  await env.DB.batch(stmts);
+  // Bila shift transaksi ini sudah ditutup, uang yang diharapkan di
+  // laci harus dihitung ulang: pembatalan tunai mengurangi expected.
+  if (tx.shift_id && tx.payment_method === "Tunai") {
+    const shift = await env.DB.prepare("SELECT * FROM shifts WHERE id = ?").bind(tx.shift_id).first();
+    if (shift && shift.status === "tutup") {
+      const expected = (shift.expected_cash || 0) - tx.total;
+      stmts.push(env.DB.prepare(
+        "UPDATE shifts SET expected_cash = ?, difference = ? WHERE id = ?"
+      ).bind(expected, (shift.closing_cash || 0) - expected, shift.id));
+    }
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  await logAudit(env, "transaksi_batal", `${tx.invoice_no} total Rp${tx.total}`);
   return json({ success: true });
 }
 
@@ -236,7 +268,7 @@ async function report(env, url) {
     `SELECT COUNT(*) AS count FROM transactions WHERE status = 'batal' AND ${range}`
   ).bind(from, to).first();
   const profitRow = await env.DB.prepare(
-    `SELECT COALESCE(SUM((ti.price - COALESCE(i.cost, 0)) * ti.qty), 0) AS profit FROM transaction_items ti JOIN transactions t ON t.id = ti.transaction_id LEFT JOIN items i ON i.id = ti.item_id WHERE t.status = 'selesai' AND date(t.created_at, '+7 hours') BETWEEN ? AND ?`
+    `SELECT COALESCE(SUM((ti.price - COALESCE(ti.cost, i.cost, 0)) * ti.qty), 0) AS profit FROM transaction_items ti JOIN transactions t ON t.id = ti.transaction_id LEFT JOIN items i ON i.id = ti.item_id WHERE t.status = 'selesai' AND date(t.created_at, '+7 hours') BETWEEN ? AND ?`
   ).bind(from, to).first();
   const { results: byMethod } = await env.DB.prepare(
     `SELECT payment_method AS method, COUNT(*) AS count, COALESCE(SUM(total), 0) AS revenue FROM transactions WHERE status = 'selesai' AND ${range} GROUP BY payment_method ORDER BY revenue DESC`
@@ -297,10 +329,17 @@ async function openShift(env, req) {
   const b = await req.json().catch(() => null);
   const opening = Math.max(0, int(b && b.opening_cash));
   const now = new Date().toISOString();
-  const r = await env.DB.prepare(
-    "INSERT INTO shifts (opened_at, opening_cash, status) VALUES (?, ?, 'buka')"
-  ).bind(now, opening).run();
+  let r;
+  try {
+    r = await env.DB.prepare(
+      "INSERT INTO shifts (opened_at, opening_cash, status) VALUES (?, ?, 'buka')"
+    ).bind(now, opening).run();
+  } catch (e) {
+    // Indeks unik satu-shift-terbuka menolak balapan dua pembukaan.
+    return fail("Masih ada shift yang terbuka. Tutup dulu shift itu.");
+  }
   const s = await env.DB.prepare("SELECT * FROM shifts WHERE id = ?").bind(r.meta.last_row_id).first();
+  await logAudit(env, "shift_buka", `modal awal Rp${opening}`);
   return json({ success: true, shift: s }, 201);
 }
 async function closeShift(env, req) {
@@ -315,8 +354,9 @@ async function closeShift(env, req) {
   const now = new Date().toISOString();
   await env.DB.prepare(
     "UPDATE shifts SET closed_at = ?, closing_cash = ?, expected_cash = ?, difference = ?, status = 'tutup', note = ? WHERE id = ?"
-  ).bind(now, closing, expected, closing - expected, String(b.note || "").trim(), s.id).run();
+  ).bind(now, closing, expected, closing - expected, String(b.note || "").trim().slice(0, 500), s.id).run();
   const updated = await env.DB.prepare("SELECT * FROM shifts WHERE id = ?").bind(s.id).first();
+  await logAudit(env, "shift_tutup", `selisih Rp${closing - expected}`);
   return json({ success: true, shift: updated, totals: t, expected_cash: expected });
 }
 async function listShifts(env) {
@@ -605,6 +645,50 @@ async function clearLoginFailures(env) {
 function lockFail(remaining) {
   return fail(`Terlalu banyak percobaan salah. Coba lagi dalam ${Math.ceil(remaining / 60)} menit.`, 429);
 }
+
+/* Migrasi skema ringan, dijalankan sekali per instance worker.
+   Setiap langkah ditoleransi gagal (mis. kolom sudah ada). */
+let migrationsDone = false;
+async function ensureMigrations(env) {
+  if (migrationsDone) return;
+  migrationsDone = true;
+  const steps = [
+    // Snapshot harga pokok per baris transaksi (laba historis stabil).
+    "ALTER TABLE transaction_items ADD COLUMN cost INTEGER",
+    // Jejak audit untuk aksi sensitif (satu PIN bersama, jadi jejak
+    // waktu + aksi tetap tercatat walau identitasnya sama).
+    `CREATE TABLE IF NOT EXISTS audit_log (
+       id INTEGER PRIMARY KEY AUTOINCREMENT,
+       at TEXT NOT NULL, action TEXT NOT NULL, detail TEXT DEFAULT '')`,
+    // Maksimal satu shift terbuka pada satu waktu, ditegakkan database.
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_one_open ON shifts (status) WHERE status = 'buka'",
+    // Semai penghitung invoice dari nomor yang sudah ada, agar nomor
+    // lama tidak terpakai ulang saat beralih dari COUNT(*)+1.
+    `INSERT INTO settings (key, value)
+     SELECT 'inv_counter_' || substr(invoice_no, 5, 8),
+            CAST(MAX(CAST(substr(invoice_no, 14) AS INTEGER)) AS TEXT)
+     FROM transactions GROUP BY substr(invoice_no, 5, 8)
+     ON CONFLICT(key) DO NOTHING`,
+  ];
+  for (const sql of steps) {
+    try { await env.DB.prepare(sql).run(); } catch (e) { /* sudah ada / tidak berlaku */ }
+  }
+}
+
+/* Catat aksi sensitif ke audit_log. Kegagalan mencatat tidak boleh
+   menggagalkan aksi utamanya. */
+async function logAudit(env, action, detail) {
+  try {
+    await env.DB.prepare("INSERT INTO audit_log (at, action, detail) VALUES (?, ?, ?)")
+      .bind(new Date().toISOString(), action, String(detail || "")).run();
+  } catch (e) { /* abaikan */ }
+}
+async function listAudit(env) {
+  const { results } = await env.DB.prepare(
+    "SELECT id, at, action, detail FROM audit_log ORDER BY id DESC LIMIT 100"
+  ).all();
+  return json({ success: true, audit: results });
+}
 async function hmacHex(keyHex, msg) {
   const key = await crypto.subtle.importKey(
     "raw", new TextEncoder().encode(keyHex), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
@@ -709,13 +793,14 @@ async function handleAuth(env, req, url) {
       const hash = await hashPinV2(b.new_pin);
       await env.DB.prepare("UPDATE settings SET value = ? WHERE key = 'pin_hash'").bind(hash).run();
       await rotateSessionSecret(env);
+      await logAudit(env, "pin_ganti", "PIN kasir diganti");
       const res = json({ success: true });
       res.headers.set("Set-Cookie", await makeSessionCookie(env));
       return res;
     }
     return fail("Endpoint tidak ditemukan", 404);
   } catch (e) {
-    return fail("Server error: " + (e && e.message ? e.message : String(e)), 500);
+    return fail("Terjadi kesalahan di server. Coba lagi.", 500);
   }
 }
 
@@ -745,11 +830,12 @@ async function handleApi(env, req, url) {
     if (p === "/api/settings" && m === "PUT") return await updateSettings(env, req);
     if (p === "/api/settings/logo" && m === "PUT") return await updateLogo(env, req);
     if (p === "/api/settings/logo" && m === "DELETE") return await deleteLogo(env);
+    if (p === "/api/audit" && m === "GET") return await listAudit(env);
     if (p === "/api/customers" && m === "GET") return await listCustomers(env);
     if (p === "/api/customers/detail" && m === "GET") return await customerDetail(env, url);
     return fail("Endpoint tidak ditemukan", 404);
   } catch (e) {
-    return fail("Server error: " + (e && e.message ? e.message : String(e)), 500);
+    return fail("Terjadi kesalahan di server. Coba lagi.", 500);
   }
 }
 
@@ -758,6 +844,7 @@ export default {
     const url = new URL(request.url);
     if (url.pathname.startsWith("/api/")) {
       if (!env.DB) return fail("Database belum terhubung", 500);
+      await ensureMigrations(env);
       if (url.pathname.startsWith("/api/auth/")) return handleAuth(env, request, url);
       // Store profile is public info (printed on receipts), readable before login for the lock screen
       if (url.pathname === "/api/settings" && request.method === "GET") return getSettings(env);

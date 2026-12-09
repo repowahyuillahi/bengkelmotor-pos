@@ -33,8 +33,15 @@ CREATE TABLE IF NOT EXISTS transaction_items (
   item_name TEXT NOT NULL,
   item_type TEXT NOT NULL DEFAULT 'barang',
   price INTEGER NOT NULL DEFAULT 0,
+  cost INTEGER,
   qty INTEGER NOT NULL DEFAULT 1,
   line_total INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT DEFAULT ''
 );
 CREATE TABLE IF NOT EXISTS settings (
   key TEXT PRIMARY KEY,
@@ -53,3 +60,4 @@ CREATE TABLE IF NOT EXISTS shifts (
 );
 CREATE INDEX IF NOT EXISTS idx_tx_items_tx ON transaction_items (transaction_id);
 CREATE INDEX IF NOT EXISTS idx_tx_created ON transactions (created_at);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_shifts_one_open ON shifts (status) WHERE status = 'buka';
